@@ -67,9 +67,7 @@
 | `android/www/` | Frontend React + Vite + TypeScript. |
 | `android/docs/` | Guías técnicas de la app Android. |
 | `docs/` | Guías operativas, troubleshooting y planes. |
-| `scripts/` | Utilidades de instalación y mantenimiento. |
-| `platforms/` | Plugins por plataforma (estructura `platforms/<nombre>/`). |
-| `tests/` | Verificadores y smoke tests. |
+
 
 ---
 
@@ -134,7 +132,6 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 ### Operación y troubleshooting
 - [docs/troubleshooting.md](docs/troubleshooting.md)
-- [docs/termux-ssh-guide.md](docs/termux-ssh-guide.md)
 - [docs/disable-phantom-process-killer.md](docs/disable-phantom-process-killer.md)
 
 ---
