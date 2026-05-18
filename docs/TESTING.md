@@ -93,6 +93,18 @@ openclaw-android/
 | `OpenClawInstallerTest` | Instalación, verificación de payload, directorios. |
 | `AssetDetectorTest` | Detección de assets y espacio libre. |
 | `OpenClawExtensionsTest` | Extensiones de archivos y extracción de tar. |
+| `OpenClawTerminalManagerTest` | Sesiones PTY, multi-sesión, límite de 4, closeAll, switchSession. |
+| `OpenClawTerminalActivityTest` | UI del terminal, menú contextual, entrada de teclado. |
+| `OpenClawRuntimeLayoutTest` | Layout del terminal, rotación, zoom, tamaño de fuente. |
+
+---
+
+### Tests del instalador modular (Gradle 1-3)
+
+| Test | Descripción |
+| --- | --- |
+| `InstallScriptTest` | Scripts de instalación de Alpine, Node.js y plataformas. |
+| `OpenClawProotExtractionTest` | Extracción de rootfs con symlinks, sanity check. |
 
 ---
 

@@ -118,7 +118,7 @@ Ejecutan automáticamente: `ktlint` + `detekt` (Kotlin), `markdownlint` (md) y `
 
 | Workflow | Jobs |
 | --- | --- |
-| `android-build.yml` | `build-www` (npm ci → npm run build → www.zip), `build-apk` (gradle assembleDebug + updateVersionFromGit), `release` (en tags `v*`). |
+| `android-build.yml` | `build-www` (npm ci → npm run build → `www.zip`), `build-apk` (gradle assembleDebug + updateVersionFromGit), `release` (en tags `v*`). |
 | `code-quality.yml` | `markdownlint`, `kotlin-lint` (ktlintCheck/detekt, fallback `:app:lintDebug`), `unit-tests` (`./gradlew test`). |
 
 Las releases automáticas se disparan al hacer push de tags `v*` y empaquetan el

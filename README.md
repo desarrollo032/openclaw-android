@@ -115,9 +115,11 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ## Documentación
 
 ### Núcleo técnico
+
 - [DOCUMENTACION_TECNICA.md](docs/DOCUMENTACION_TECNICA.md) — referencia técnica principal (es).
 
 ### Guías del proyecto
+
 - [GUIA_VERSIONADO.md](docs/GUIA_VERSIONADO.md) — flujo de versionado y tags.
 - [TESTING.md](docs/TESTING.md) — suite de pruebas (Kotlin · React · E2E).
 - [CONTRIBUTING.md](docs/CONTRIBUTING.md) — guía de contribución.
@@ -126,6 +128,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 - [CHANGELOG.md](CHANGELOG.md) — historial de cambios.
 
 ### Documentación interna del módulo Android
+
 - [android/README.md](android/README.md) — punto de entrada del módulo.
 - [android/docs/ARQUITECTURA.md](android/docs/ARQUITECTURA.md)
 - [android/docs/BRIDGE.md](android/docs/BRIDGE.md)
@@ -136,6 +139,7 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 - [android/docs/REGLAS_CRITICAS.md](android/docs/REGLAS_CRITICAS.md)
 
 ### Operación y troubleshooting
+
 - [docs/troubleshooting.md](docs/troubleshooting.md)
 
 ---

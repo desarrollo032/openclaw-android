@@ -12,6 +12,9 @@ Problemas comunes al usar **OpenClaw en Android** (app nativa con proot + Alpine
 
 - [El gateway no arranca: "gateway already running"](#el-gateway-no-arranca-gateway-already-running)
 - [Gateway desconectado: "gateway not connected"](#gateway-desconectado-gateway-not-connected)
+- [Timeout en instalación: "Process timed out after 10 minutes"](#timeout-en-instalación-process-timed-out-after-10-minutes)
+- [El terminal no abre nueva sesión](#el-terminal-no-abre-nueva-sesión)
+- [Gateway no arranca tras 3 intentos: "Gateway restart limit reached"](#gateway-no-arranca-tras-3-intentos-gateway-restart-limit-reached)
 - [SSH fallido: "Connection refused"](#ssh-fallido-connection-refused)
 - [`openclaw --version` falla](#openclaw---version-falla)
 - [`systemctl --user unavailable` durante el update [Legacy]](#systemctl---user-unavailable-durante-el-update-legacy)
@@ -93,6 +96,70 @@ openclaw gateway
 ```
 
 Si aparece el error "gateway already running", consulta la sección anterior.
+
+---
+
+## Timeout en instalación: "Process timed out after 10 minutes"
+
+```
+[ERROR] Process timed out after 10 minutes - ProcessSupervisor
+```
+
+### Causa
+
+`ProcessSupervisor.execute()` tiene un timeout de 10 minutos (configurable). Si un comando de instalación (npm install, apk update, descarga de Alpine) supera ese límite, el proceso es terminado forzosamente con `destroyForcibly()`.
+
+### Solución
+
+1. **Verificar conectividad**: Comprueba que la conexión a internet funcione dentro del contenedor Alpine:
+
+```bash
+ping -c 3 8.8.8.8
+```
+
+2. **Reintentar la instalación**: Vuelve al wizard de setup e inicia la instalación de nuevo. `ProcessSupervisor` permite hasta 3 reinicios en una ventana de 5 minutos.
+
+3. **Procesos colgados**: Si el sistema reporta "supervised process (tag) did not finish in time", el proceso fue terminado. Espera 30 segundos y reintenta.
+
+4. **Si persiste**: Aumenta el timeout manualmente en `OpenClawProot.kt` (constante `PROOT_TIMEOUT_MS`) o verifica que Alpine no esté corrupto reinstalando desde cero.
+
+---
+
+## El terminal no abre nueva sesión
+
+No se puede crear una nueva sesión en el terminal multi-sesión.
+
+### Causa
+
+El `TerminalManager` tiene un límite máximo de **4 sesiones PTY simultáneas**. Si ya hay 4 activas, la sesión más antigua se cierra automáticamente al crear una nueva.
+
+### Solución
+
+1. **Cerrar sesiones manualmente**: En el menú contextual del terminal, selecciona "Cerrar todas" para liberar todas las sesiones.
+
+2. **Verificar sesiones activas**: Desde la UI, el menú muestra el listado de sesiones activas con su estado.
+
+3. **Si no responde**: El estado de las sesiones se puede obtener desde el Bridge via `getTerminalSessions()`.
+
+---
+
+## Gateway no arranca tras 3 intentos: "Gateway restart limit reached"
+
+```
+[FAILED] Gateway restart limit reached (3 in 5 min)
+```
+
+### Causa
+
+`ProcessSupervisor.canRestart("gateway")` rechazó el reinicio porque el gateway falló 3 veces en menos de 5 minutos. Esto protege contra bucles infinitos de reinicio.
+
+### Solución
+
+1. **Esperar 5 minutos**: La ventana de reinicios se resetea automáticamente. Pasado ese tiempo, el gateway podrá arrancar de nuevo.
+
+2. **Diagnosticar la causa**: Revisa los logs de la app (pantalla de Logs) para identificar por qué el gateway falla repetidamente.
+
+3. **Reiniciar la app**: Forzar el cierre de la app y abrirla de nuevo resetea el contador de reinicios de `ProcessSupervisor`.
 
 ---
 
