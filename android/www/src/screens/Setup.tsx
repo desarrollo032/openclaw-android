@@ -14,10 +14,8 @@ import {
   Shield,
   Play,
   RefreshCw,
-  Loader2,
   SkipForward,
   AlertCircle,
-  Package,
   Terminal as TerminalIcon,
 } from 'lucide-react';
 import { GroupCard } from '../components/GroupCard';
@@ -88,7 +86,6 @@ export function Setup({ onComplete }: Props) {
 
   const [group1Status, setGroup1Status] = useState<GroupStatus | null>(null);
   const [group2Status, setGroup2Status] = useState<GroupStatus | null>(null);
-  const [group3Status, setGroup3Status] = useState<GroupStatus | null>(null);
 
   const [stepIdx, setStepIdx] = useState(() => {
     if (!bridge.isAvailable()) return 0;
@@ -125,10 +122,6 @@ export function Setup({ onComplete }: Props) {
     try {
       const g2 = bridge.callJson<GroupStatus>('getGroup2Status');
       if (g2) setGroup2Status(g2);
-    } catch { /* */ }
-    try {
-      const g3 = bridge.callJson<GroupStatus>('getGroup3Status');
-      if (g3) setGroup3Status(g3);
     } catch { /* */ }
   }, []);
 

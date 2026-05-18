@@ -25,7 +25,6 @@ interface PhaseListProps {
   maxHeight?: string;
   onSkip?: (key: string) => void;
   installing?: boolean;
-  errorPhase?: string | null;
 }
 
 function PhaseRow({ phase, onSkip, installing }: {
@@ -82,7 +81,7 @@ function PhaseRow({ phase, onSkip, installing }: {
   );
 }
 
-export function PhaseList({ phases, maxHeight, onSkip, installing, errorPhase }: PhaseListProps) {
+export function PhaseList({ phases, maxHeight, onSkip, installing }: PhaseListProps) {
   if (phases.length === 0) return null;
 
   return (

@@ -41,7 +41,6 @@ interface GroupCardProps {
   done: number;
   total: number;
   phases: PhaseInfo[];
-  logLines?: string[];
   installing?: boolean;
   errorPhase?: string | null;
   onSkip?: (key: string) => void;
