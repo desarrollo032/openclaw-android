@@ -14,7 +14,6 @@ Problemas comunes al usar **OpenClaw en Android** (app nativa con proot + Alpine
 - [Gateway desconectado: "gateway not connected"](#gateway-desconectado-gateway-not-connected)
 - [SSH fallido: "Connection refused"](#ssh-fallido-connection-refused)
 - [`openclaw --version` falla](#openclaw---version-falla)
-- ["Cannot find module glibc-compat.js" [Legacy]](#cannot-find-module-glibc-compatjs-legacy)
 - [`systemctl --user unavailable` durante el update [Legacy]](#systemctl---user-unavailable-durante-el-update-legacy)
 - [`sharp` falla durante `openclaw update` [Legacy]](#sharp-falla-durante-openclaw-update-legacy)
 - [`clawdhub` falla con "Cannot find package 'undici'" [Legacy]](#clawdhub-falla-con-cannot-find-package-undici-legacy)
@@ -143,34 +142,6 @@ O cierra y abre Termux por completo.
 
 ---
 
-## "Cannot find module glibc-compat.js" [Legacy]
-
-```
-Error: Cannot find module '/data/data/com.termux/files/home/.openclaw-lite/patches/glibc-compat.js'
-```
-
-> Este problema solo afecta a instalaciones pre-`1.0.0` (Bionic). En `v1.0.0+` (glibc), `glibc-compat.js` se carga desde el wrapper de node, no desde `NODE_OPTIONS`.
-
-### Causa
-
-La variable `NODE_OPTIONS` en `~/.bashrc` aún referencia la ruta antigua (`.openclaw-lite`). Ocurre al actualizar desde una versión donde el proyecto se llamaba "OpenClaw Lite".
-
-### Solución
-
-Ejecuta el updater para refrescar el bloque de env:
-
-```bash
-oa --update && source ~/.bashrc
-```
-
-O arréglalo manualmente:
-
-```bash
-sed -i 's/\.openclaw-lite/\.openclaw-android/g' ~/.bashrc && source ~/.bashrc
-```
-
----
-
 ## `systemctl --user unavailable` durante el update [Legacy]
 
 ```
@@ -216,13 +187,7 @@ Reason: global update
 
 ### Solución
 
-Recompila `sharp` manualmente con el script provisto:
-
-```bash
-bash ~/.openclaw-android/scripts/build-sharp.sh
-```
-
-Alternativamente, usa `oa --update` en lugar de `openclaw update` — maneja `sharp` automáticamente:
+Usa `oa --update` en lugar de `openclaw update` — maneja `sharp` automáticamente:
 
 ```bash
 oa --update && source ~/.bashrc
