@@ -202,13 +202,6 @@ class TerminalBridge(
         return OpenClawTerminalActivity.writeToSession(id, data)
     }
 
-    private data class SessionInfo(
-        val id: String,
-        val label: String,
-        val createdAt: Long,
-        val isRunning: Boolean
-    )
-
     companion object {
         private const val TAG = "TerminalBridge"
     }

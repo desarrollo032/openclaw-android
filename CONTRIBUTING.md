@@ -122,8 +122,10 @@ PR contra `main`. En la descripción incluye:
 
 | Capa | Ruta | Descripción |
 | --- | --- | --- |
-| App Android | `android/` | Kotlin + WebView UI + terminal nativa. |
+| App Android | `android/app/` | Kotlin + WebView UI + terminal nativa. |
+| Instalador modular | `android/app/src/main/java/com/openclaw/android/installer/` | `InstallationOrchestrator`, `ProcessSupervisor`, grupos 1/2/3. |
 | Frontend | `android/www/` | React 19 + Vite 7 + Tailwind 4. |
+| Frontend (instalador) | `android/www/src/installer/` | Tipos compartidos (`types.ts`, `usePlatforms.ts`). |
 | Docs | `docs/`, `android/docs/` | Guías técnicas y operativas. |
 
 Consulta el [README principal](README.md) para la arquitectura completa.
@@ -145,6 +147,9 @@ Consulta el [README principal](README.md) para la arquitectura completa.
 Al contribuir, ten presente:
 
 - **proot + Alpine** — el runtime de OpenClaw corre dentro de un contenedor proot + Alpine Linux, no como binarios nativos de Android.
+- **Instalación modular** — la instalación se organiza en 3 grupos secuenciales (Base → Frameworks → Plataformas). El `InstallationOrchestrator` coordina la ejecución.
+- **ProcessSupervisor** — para procesos largos usar siempre `ProcessSupervisor.execute()` con timeout explícito. No usar `Process.waitFor()` sin timeout.
+- **Multi-sesión** — el terminal soporta hasta 4 sesiones PTY simultáneas.
 - **Rango Android** — la app objetivo es **`minSdk 31` → `targetSdk 35`** (Android 12 a 14).
 - **Idempotencia** — los scripts de instalación/actualización deben poder ejecutarse múltiples veces sin efectos secundarios.
 

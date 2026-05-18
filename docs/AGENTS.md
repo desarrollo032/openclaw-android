@@ -12,7 +12,9 @@ workflows, comandos y reglas críticas extraídos de [README.md](README.md),
 | Ruta | Descripción |
 | --- | --- |
 | `android/` | Módulo Android (Kotlin + Gradle). |
+| `android/app/src/main/java/com/openclaw/android/installer/` | Instalador modular: `InstallationOrchestrator`, `ProcessSupervisor`, grupos 1/2/3. |
 | `android/www/` | Frontend React 19 + Vite 7 + Tailwind 4. |
+| `android/www/src/installer/` | Tipos compartidos del instalador (`types.ts`, `usePlatforms.ts`). |
 | `android/docs/` | Documentación del módulo Android. |
 | `docs/` | Guías operativas y troubleshooting. |
 
@@ -139,6 +141,12 @@ APK debug junto con `www.zip`.
   proot + Alpine instalado en almacenamiento privado, no como binarios nativos
   de Android. Antes de tocar el runtime lee
   [android/docs/REGLAS_CRITICAS.md](android/docs/REGLAS_CRITICAS.md).
+- **Instalación modular**: 3 grupos (Base, Frameworks, Plataformas) orquestados
+  por `InstallationOrchestrator`. El order es secuencial: Grupo 1 → Grupo 2 → Grupo 3.
+- **ProcessSupervisor**: para procesos largos usar siempre `ProcessSupervisor.execute()`
+  con timeout explícito. No usar `Process.waitFor()` sin timeout.
+- **Multi-sesión terminal**: hasta 4 sesiones PTY simultáneas. `TerminalManager`
+  cierra la sesión más antigua al alcanzar el límite.
 - **Idempotencia**: los scripts de instalación/actualización deben poder
   ejecutarse múltiples veces sin efectos secundarios.
 - **Rango Android**: `minSdk 31`, `targetSdk 35`, `compileSdk 35`, ABI única
@@ -154,4 +162,5 @@ APK debug junto con `www.zip`.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — guía de contribución.
 - [android/docs/](android/docs/) — arquitectura, bridge, gateway, instalación,
   terminal, frontend, reglas críticas.
+- [android/docs/ARQUITECTURA.md](android/docs/ARQUITECTURA.md) — diagramas de flujo de los 3 grupos, ProcessSupervisor, multi-sesión.
 - [docs/troubleshooting.md](docs/troubleshooting.md) — operación y debugging.

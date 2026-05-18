@@ -25,12 +25,14 @@ App nativa Kotlin que ejecuta el **gateway Node.js de OpenClaw** dentro del sand
                │ window.OpenClaw              │ CustomEvents
 ┌──────────────▼─────────────────────────────┴─────────────┐
 │                  App Android (Kotlin)                    │
-│       Ciclo de vida · Bridge · GatewayService            │
+│      Activities · Bridge · GatewayService                │
+│      InstallationOrchestrator (3 grupos: Base/Framework/Platform)
+│      ProcessSupervisor · TerminalManager (4 sesiones)    │
 └──────────────┬─────────────────────────────▲─────────────┘
                │ ProcessBuilder + PTY         │ stdout/stderr
 ┌──────────────▼─────────────────────────────┴─────────────┐
-│              Runtime (binarios nativos)                  │
-│   libldlinux.so → libnode.so → openclaw.mjs (Gateway)    │
+│              proot + Alpine Linux                         │
+│   sh · node · npm · openclaw (todo dentro del Alpine)    │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -100,7 +102,8 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 | Ruta | Contenido |
 | --- | --- |
-| `app/` | Código fuente Kotlin: Activities, servicios, Bridge, instalador. |
+| `app/` | Código fuente Kotlin: Activities, servicios, Bridge, instalador modular. |
+| `app/src/main/java/com/openclaw/android/installer/` | Módulos de instalación: orchestrator, ProcessSupervisor, grupos 1/2/3. |
 | `app/src/main/assets/` | Payload, migración y bundle web. |
 | `www/` | Frontend React 19 + Vite + TypeScript + Tailwind. |
 | `libs/` | AARs nativos (`terminal-emulator.aar`, `terminal-view.aar`). |

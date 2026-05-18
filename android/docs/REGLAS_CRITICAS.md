@@ -12,6 +12,8 @@ Reglas **innegociables** para mantener la estabilidad y compatibilidad de OpenCl
 - [Regla 4 — Tipos en el bridge](#regla-4--tipos-en-el-bridge)
 - [Regla 5 — Operaciones de E/S y hilos](#regla-5--operaciones-de-es-y-hilos)
 - [Regla 6 — Ejecución de proot](#regla-6--ejecución-de-proot)
+- [Regla 7 — ProcessSupervisor para procesos largos](#regla-7--processsupervisor-para-procesos-largos)
+- [Regla 8 — Throttling de logs](#regla-8--throttling-de-logs)
 
 ---
 
@@ -66,3 +68,76 @@ Reglas **innegociables** para mantener la estabilidad y compatibilidad de OpenCl
 - **Qué hacer:** ejecutar proot desde `nativeLibraryDir` (único directorio ejecutable en Android 12+).
 - **Por qué:** Android bloquea ejecución en `filesDir`, `cacheDir` — el binario `libproot.so` (o proot estático) debe estar en `nativeLibraryDir`.
 - **Consecuencia:** `Permission denied` al ejecutar proot.
+
+---
+
+## Regla 7 — ProcessSupervisor para procesos largos
+
+- **Estado:** ✅ SIEMPRE.
+- **Qué hacer:** usar `ProcessSupervisor.execute()` para cualquier proceso que pueda durar más de 5 segundos, especialmente:
+  - Instalación de Alpine y Node.js.
+  - Gateway de OpenClaw.
+  - Comandos asíncronos del bridge (`runCommandAsync`).
+- **Por qué:** `ProcessSupervisor` maneja automáticamente:
+  - **Timeout** con `withTimeout(timeoutMs)` — evita procesos colgados para siempre.
+  - **Cleanup zombie** — `destroyForcibly()` + `waitFor(5s)` en bloque `finally`.
+  - **Límite de reinicios** — `canRestart()` con máx 3 en 5 minutos.
+  - **Thread-safe** — `AtomicInteger` para contadores, `ConcurrentHashMap` para procesos activos.
+- **Consecuencia de violarlo:** procesos zombi, consumo de memoria, gateway fallido sin recuperación.
+
+### Timeouts configurados
+
+| Contexto | Timeout | Dónde se define |
+| --- | --- | --- |
+| Comandos largos (npm install, alpine install) | 10 min | `DEFAULT_TIMEOUT_MS` |
+| Comandos rápidos (--version, health-check) | 30 s | `QUICK_TIMEOUT_MS` |
+| Health-check del gateway | 5 s | Definido en GatewayService |
+
+```kotlin
+// ✅ CORRECTO
+ProcessSupervisor.execute(
+    command = listOf("proot", "--rootfs=...", "/bin/sh", "-c", "npm install"),
+    tag = "npm-install",
+    timeoutMs = 10 * 60 * 1000L
+)
+
+// ❌ INCORRECTO — sin timeout ni cleanup
+ProcessBuilder("proot", "--rootfs=...", "/bin/sh", "-c", "npm install")
+    .start()
+    .waitFor()
+```
+
+---
+
+## Regla 8 — Throttling de logs
+
+- **Estado:** ✅ SIEMPRE.
+- **Qué hacer:** usar `ProcessSupervisor.throttledLog()` o `SetupBridge` con throttling para emitir eventos de log al WebView.
+- **Por qué:** si se emiten cientos de líneas de log por segundo (ej. `npm install` con salida verbosa), el WebView se satura y la UI se vuelve inusable.
+- **Consecuencia:** UI congelada, pérdida de eventos, renderizado lento.
+
+### Implementación
+
+```kotlin
+fun throttledLog(tag: String, message: String, force: Boolean = false): Boolean {
+    val now = System.currentTimeMillis()
+    if (force || now - lastLogTime >= 50) {
+        if (logSkipCount.get() > 0) {
+            emitLog("[$tag] [...${logSkipCount.get()} líneas suprimidas]")
+            logSkipCount.set(0)
+        }
+        emitLog("[$tag] $message")
+        lastLogTime = now
+        return true
+    }
+    logSkipCount.incrementAndGet()
+    return false
+}
+```
+
+- **Tasa máxima:** 1 línea cada 50ms (~20 líneas/segundo).
+- **Líneas intermedias:** se acumulan y resumen como `"[...N suprimidas]"`.
+- **Eventos importantes:** los eventos de fase (start/ok/error/skip) se emiten **forzosamente** con `force = true`.
+- **Thread-safety:** usa `AtomicInteger` para el contador de saltos.
+
+**Nota:** la función `throttledLog` ya no usa métodos deprecados — los contadores son thread-safe y no hay llamadas obsoletas a `OpenClawLogger.init()`.

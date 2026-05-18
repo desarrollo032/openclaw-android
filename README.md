@@ -26,7 +26,8 @@
 - Runtime **Node.js + npm** instalado dentro de **Alpine Linux** vía **proot**.
 - UI moderna en **React 19 + Vite 7 + Tailwind 4** cargada dentro de un `WebView`.
 - **Foreground Service** para el gateway (estable en segundo plano).
-- Terminal integrada basada en las librerías oficiales de Termux (`terminal-emulator`, `terminal-view`).
+- Terminal integrada basada en las librerías oficiales de Termux (`terminal-emulator`, `terminal-view`) con **soporte multi-sesión** (hasta 4 sesiones simultáneas).
+- **Arquitectura de instalación modular** en 3 grupos: Base, Frameworks y Plataformas.
 
 ---
 
@@ -34,13 +35,15 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────┐
-│            UI (React 19 + Vite + Tailwind)               │
-│         dentro de WebView con WebViewAssetLoader         │
+│            UI (React 19 + Vite + Tailwind)                │
+│         dentro de WebView con WebViewAssetLoader          │
 └──────────────┬─────────────────────────────▲─────────────┘
                │ window.OpenClaw              │ CustomEvents
 ┌──────────────▼─────────────────────────────┴─────────────┐
 │                  App Android (Kotlin)                    │
-│       Ciclo de vida · Bridge · GatewayService            │
+│            Activities · Bridge · GatewayService           │
+│   ProcessSupervisor · InstallationOrchestrator 3 grupos   │
+│        TerminalManager (multi-sesión, hasta 4 PTY)       │
 └──────────────┬─────────────────────────────▲─────────────┘
                │ proot --rootfs=... --bind=... │ stdout/stderr
 ┌──────────────▼─────────────────────────────┴─────────────┐
@@ -52,10 +55,12 @@
 **Flujo resumido:**
 
 1. La app bootstrapa Alpine Linux en almacenamiento privado interno.
-2. Instala Node.js + npm + OpenClaw dentro del Alpine vía `apk` y `npm`.
-3. Kotlin expone `window.OpenClaw` a React mediante `@JavascriptInterface`.
-4. Un proceso Node.js corre como **Foreground Service** dentro de proot en el puerto `127.0.0.1:18789`.
-5. El WebView consume los assets locales y controla acciones/estado vía Bridge.
+2. **Grupo 1 (Base)**: instala Alpine rootfs, directorios base, sanity check.
+3. **Grupo 2 (Frameworks)**: instala Node.js + npm + pnpm + OpenClaw dentro del Alpine vía `apk` y `npm`.
+4. **Grupo 3 (Plataformas)**: selección opcional de plataformas OpenClaw.
+5. Kotlin expone `window.OpenClaw` a React mediante `@JavascriptInterface`.
+6. Un proceso Node.js corre como **Foreground Service** dentro de proot en el puerto `127.0.0.1:18789`.
+7. El WebView consume los assets locales y controla acciones/estado vía Bridge.
 
 ---
 
@@ -63,11 +68,11 @@
 
 | Ruta | Descripción |
 | --- | --- |
-| `android/app/` | Código Kotlin: Activities, servicios, Bridge e instalador. |
+| `android/app/` | Código Kotlin: Activities, servicios, Bridge, instalador modular. |
+| `android/app/src/main/java/com/openclaw/android/installer/` | Módulos de instalación: `InstallationOrchestrator`, `ProcessSupervisor`, grupos 1/2/3. |
 | `android/www/` | Frontend React + Vite + TypeScript. |
 | `android/docs/` | Guías técnicas de la app Android. |
 | `docs/` | Guías operativas, troubleshooting y planes. |
-
 
 ---
 
@@ -110,14 +115,14 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ## Documentación
 
 ### Núcleo técnico
-- [DOCUMENTACION_TECNICA.md](DOCUMENTACION_TECNICA.md) — referencia técnica principal (es).
+- [DOCUMENTACION_TECNICA.md](docs/DOCUMENTACION_TECNICA.md) — referencia técnica principal (es).
 
 ### Guías del proyecto
-- [GUIA_VERSIONADO.md](GUIA_VERSIONADO.md) — flujo de versionado y tags.
-- [TESTING.md](TESTING.md) — suite de pruebas (Kotlin · React · E2E).
-- [CONTRIBUTING.md](CONTRIBUTING.md) — guía de contribución.
-- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — código de conducta.
-- [SECURITY.md](SECURITY.md) — política de seguridad.
+- [GUIA_VERSIONADO.md](docs/GUIA_VERSIONADO.md) — flujo de versionado y tags.
+- [TESTING.md](docs/TESTING.md) — suite de pruebas (Kotlin · React · E2E).
+- [CONTRIBUTING.md](docs/CONTRIBUTING.md) — guía de contribución.
+- [CODE_OF_CONDUCT.md](docs/CODE_OF_CONDUCT.md) — código de conducta.
+- [SECURITY.md](docs/SECURITY.md) — política de seguridad.
 - [CHANGELOG.md](CHANGELOG.md) — historial de cambios.
 
 ### Documentación interna del módulo Android
@@ -140,7 +145,9 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 Prioridades activas:
 
 - **Estabilidad** del runtime proot + Alpine en Android 12+.
-- **Observabilidad** del gateway (logs, health-check, uptime).
+- **Arquitectura modular**: instalación segmentada en 3 grupos (Base, Frameworks, Plataformas).
+- **Observabilidad** del gateway (logs, health-check, uptime, throttling).
+- **Multi-sesión** en terminal (hasta 4 sesiones PTY concurrentes).
 - **Mantenibilidad** del bridge Kotlin ↔ TypeScript.
 
 ---

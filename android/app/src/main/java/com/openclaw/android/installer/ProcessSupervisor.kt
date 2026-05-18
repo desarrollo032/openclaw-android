@@ -10,6 +10,7 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "ProcessSupv"
 
@@ -51,33 +52,34 @@ object ProcessSupervisor {
     // ── Log throttle ───────────────────────────────────────────────────────
 
     private var lastLogTime = 0L
-    private var logSkipCount = 0
+    private val logSkipCounter = AtomicInteger(0)
 
     /**
      * Emite un log con throttling: máximo 1 línea cada 50ms.
      * Si se supera la tasa, acumula líneas y las descarta.\
      * Retorna true si el mensaje fue emitido, false si fue throttled.
      */
+    @Synchronized
     fun throttledLog(tag: String, message: String, force: Boolean = false): Boolean {
         val now = System.currentTimeMillis()
         if (force || now - lastLogTime >= 50) {
-            if (logSkipCount > 0) {
-                Log.w(tag, "[... $logSkipCount líneas suprimidas por throttle]")
-                OpenClawLogger.log(tag, "[throttle] ... $logSkipCount líneas suprimidas")
-                logSkipCount = 0
+            val skipped = logSkipCounter.getAndSet(0)
+            if (skipped > 0) {
+                Log.w(tag, "[... $skipped líneas suprimidas por throttle]")
+                OpenClawLogger.log(tag, "[throttle] ... $skipped líneas suprimidas")
             }
             lastLogTime = now
             Log.d(tag, message)
             OpenClawLogger.log(tag, message)
             return true
         }
-        logSkipCount++
+        logSkipCounter.incrementAndGet()
         return false
     }
 
     /** Resetea el contador de throttle. */
     fun resetThrottle() {
-        logSkipCount = 0
+        logSkipCounter.set(0)
         lastLogTime = 0L
     }
 
@@ -138,19 +140,22 @@ object ProcessSupervisor {
 
             try {
                 withTimeout(timeoutMs) {
-                    // Leer stdout/stderr en un hilo separado para no bloquear
-                    val reader = launch(Dispatchers.IO) {
-                        activeProc.inputStream.bufferedReader().use { reader ->
-                            reader.forEachLine { line ->
-                                synchronized(lines) { lines.add(line) }
-                                onOutput?.invoke(line)
-                                throttledLog(TAG, "[$id] $line")
+                    // coroutineScope asegura que cualquier hijo lanzado aquí se cancele
+                    // si el timeout se dispara (TimeoutCancellationException).
+                    coroutineScope {
+                        val reader = launch(Dispatchers.IO) {
+                            activeProc.inputStream.bufferedReader().use { bufferedReader ->
+                                bufferedReader.forEachLine { line ->
+                                    synchronized(lines) { lines.add(line) }
+                                    onOutput?.invoke(line)
+                                    throttledLog(TAG, "[$id] $line")
+                                }
                             }
                         }
+                        val exitCode = activeProc.waitFor()
+                        reader.join()
+                        exitCode
                     }
-                    val exitCode = activeProc.waitFor()
-                    reader.join()
-                    exitCode
                 }
             } catch (e: TimeoutCancellationException) {
                 val msg = "Timeout: '$description' excedió ${timeoutMs / 60_000} minutos"

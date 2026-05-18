@@ -210,7 +210,7 @@ class OpenClawProot(private val context: Context) {
                 activeProc.waitFor()
             }
 
-            proc.exitValue()
+            try { proc.exitValue() } catch (_: Exception) { -1 }
         } catch (e: TimeoutCancellationException) {
             val msg = "El comando excedió el límite de ${PROOT_TIMEOUT_MS / 60_000} minutos"
             log(msg)
