@@ -1,18 +1,20 @@
 package com.openclaw.android.proot
 
 import android.util.Log as AndroidLog
+import com.openclaw.android.installer.model.InstallGroup
 import java.io.File
 
 /**
  * InstallPhaseTracker — Gestión de fases de instalación completadas.
  *
- * Cada fase de installOpenClaw escribe un marker file en
+ * Cada fase de instalación escribe un marker file en
  * `rootfs/root/.openclaw-install/<key>.done`. Este tracker lee y escribe
  * esos markers para soportar instalación resumible.
  *
- * Claves de fase:
- *   arch, apk_repos, apk_update, sys_deps, nodejs, npm,
- *   pnpm, pnpm_env, versions, openclaw, onboard, verify
+ * Soporta tres grupos de fases:
+ *   Grupo 1: arch, apk_repos, apk_update, sys_deps
+ *   Grupo 2: nodejs, npm, pnpm, pnpm_env, versions
+ *   Grupo 3: openclaw, verify
  */
 class InstallPhaseTracker(private val rootfs: File) {
 
@@ -31,7 +33,16 @@ class InstallPhaseTracker(private val rootfs: File) {
          * todo falla, pero hacerlo implica que OpenClaw quedara incompleto y
          * habra que instalar manualmente desde el dashboard o el terminal.
          */
-        val CRITICAL_SKIPPABLE_PHASES = setOf("nodejs", "npm", "openclaw", "onboard", "verify")
+        val CRITICAL_SKIPPABLE_PHASES = setOf("nodejs", "npm", "openclaw", "verify")
+
+        /** Mapa de fase → grupo para consultas rápidas. */
+        private val phaseToGroup: Map<String, InstallGroup> =
+            InstallGroup.entries.flatMap { group ->
+                group.phaseKeys.map { key -> key to group }
+            }.toMap()
+
+        /** Obtiene el grupo al que pertenece una fase. */
+        fun getGroupForPhase(phaseKey: String): InstallGroup? = phaseToGroup[phaseKey]
     }
 
     private val markerDir: File get() = File(rootfs, MARKER_DIR_PATH)
@@ -81,6 +92,14 @@ class InstallPhaseTracker(private val rootfs: File) {
     }
 
     /**
+     * Obtiene las fases completadas filtradas por grupo.
+     */
+    fun getCompletedPhasesForGroup(group: InstallGroup): Set<String> {
+        val allCompleted = getCompletedPhases()
+        return allCompleted.filter { it in group.phaseKeys }.toSet()
+    }
+
+    /**
      * Marca una fase como completada manualmente (skip). Crea el marker file
      * en el rootfs para que el script de instalación la salte al reintentar.
      */
@@ -94,11 +113,29 @@ class InstallPhaseTracker(private val rootfs: File) {
     }
 
     /**
+     * Marca todas las fases de un grupo como skipped.
+     */
+    fun markGroupSkipped(group: InstallGroup) {
+        for (key in group.phaseKeys) {
+            markPhaseSkipped(key)
+        }
+        AndroidLog.i(TAG, "Group '${group.id}' marked as skipped")
+    }
+
+    /**
      * Verifica si una fase se puede saltar de forma segura.
      */
     fun isSkippable(phaseKey: String): Boolean = phaseKey in SKIPPABLE_PHASES
 
     fun isCriticalSkippable(phaseKey: String): Boolean = phaseKey in CRITICAL_SKIPPABLE_PHASES
+
+    /**
+     * Verifica si todas las fases de un grupo están completadas.
+     */
+    fun isGroupComplete(group: InstallGroup): Boolean {
+        val completed = getCompletedPhases()
+        return group.phaseKeys.all { it in completed }
+    }
 
     private fun isRootfsPresent(): Boolean =
         File(rootfs, "bin/sh").exists() &&

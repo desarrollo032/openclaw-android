@@ -43,7 +43,7 @@ class OpenClawInstallerTest {
 
     @Test
     fun `should detect openclaw json via isOnboardComplete when present`() {
-        val configDir = OpenClawInstaller.getConfigDir(context)
+        val configDir = File(File(context.filesDir, "home"), ".openclaw")
         configDir.mkdirs()
         File(configDir, "openclaw.json").writeText("{\"ok\":true}")
 
@@ -59,15 +59,6 @@ class OpenClawInstallerTest {
     @Test
     fun `should return false when proot is not bundled`() {
         OpenClawInstaller.isProotPresent(context) shouldBe false
-    }
-
-    // ── getConfigDir ──────────────────────────────────────────────────────────
-
-    @Test
-    fun `should return openclaw directory under filesDir home`() {
-        val dir = OpenClawInstaller.getConfigDir(context)
-        dir.name shouldBe ".openclaw"
-        dir.parentFile shouldBe File(context.filesDir, "home")
     }
 
     // ── isAlpineInstalledOnly ─────────────────────────────────────────────────
@@ -95,7 +86,7 @@ class OpenClawInstallerTest {
     @Test
     fun `should clean up all directories and preferences`() {
         // Crear archivos de prueba
-        val configDir = OpenClawInstaller.getConfigDir(context)
+        val configDir = File(File(context.filesDir, "home"), ".openclaw")
         configDir.mkdirs()
         File(configDir, "test.txt").writeText("test")
 

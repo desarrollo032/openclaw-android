@@ -7,6 +7,9 @@ import androidx.appcompat.app.AppCompatActivity
 import com.openclaw.android.OpenClawConstants
 import com.openclaw.android.OpenClawInstaller
 import com.openclaw.android.OpenClawLogger
+import com.openclaw.android.installer.InstallationOrchestrator
+import com.openclaw.android.installer.model.InstallGroup
+import com.openclaw.android.installer.model.PhaseState
 import com.openclaw.android.proot.InstallPhaseTracker
 import com.openclaw.android.proot.OpenClawProot
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +23,7 @@ import org.json.JSONObject
  *
  * Responsabilidades:
  *   - Estado de la instalación (getSetupStatus, getInstallPhases)
+ *   - Estado por grupos (getGroup1Status, getGroup2Status, getGroup3Status)
  *   - Iniciar y reiniciar la instalación (startSetup, reinstallAlpine)
  *   - Saltar fases fallidas (skipPhase)
  *   - Estado de assets (getAssetStatus)
@@ -76,8 +80,160 @@ class SetupBridge(
         return OpenClawProot(activity).getCompletedPhases()
     }
 
+    // ── Nuevos métodos por grupo ───────────────────────────────────────────
+
+    /**
+     * Estado del Grupo 1: Entorno base.
+     * Retorna el progreso de cada fase del grupo.
+     */
+    @JavascriptInterface
+    fun getGroup1Status(): String {
+        val orch = InstallationOrchestrator(activity)
+        val progress = orch.getGroupProgress(InstallGroup.GROUP1)
+        val completed = getCompletedPhaseKeys()
+
+        return JSONObject().apply {
+            put("groupId", "base")
+            put("title", "Entorno base")
+            put("description", "Proot + Alpine Linux + configuración del sistema")
+            put("isOptional", false)
+            put("isComplete", progress.overallState.name)
+            put("percent", progress.percent)
+            put("done", progress.doneCount)
+            put("total", progress.totalCount)
+            put("phases", JSONArray().apply {
+                for (key in InstallGroup.GROUP1.phaseKeys) {
+                    val state = progress.phases[key] ?: PhaseState.Pending
+                    put(JSONObject().apply {
+                        put("key", key)
+                        put("state", state.label)
+                        put("message", (state as? PhaseState.Done)?.message
+                            ?: (state as? PhaseState.Error)?.message
+                            ?: (state as? PhaseState.Running)?.message
+                            ?: (state as? PhaseState.Skipped)?.message
+                            ?: "")
+                        put("completed", key in completed)
+                    })
+                }
+            })
+        }.toString()
+    }
+
+    /**
+     * Estado del Grupo 2: Frameworks y librerías.
+     */
+    @JavascriptInterface
+    fun getGroup2Status(): String {
+        val orch = InstallationOrchestrator(activity)
+        val progress = orch.getGroupProgress(InstallGroup.GROUP2)
+        val completed = getCompletedPhaseKeys()
+
+        return JSONObject().apply {
+            put("groupId", "frameworks")
+            put("title", "Frameworks y librerías")
+            put("description", "Node.js + npm + pnpm")
+            put("isOptional", false)
+            put("isComplete", progress.overallState.name)
+            put("percent", progress.percent)
+            put("done", progress.doneCount)
+            put("total", progress.totalCount)
+            put("phases", JSONArray().apply {
+                for (key in InstallGroup.GROUP2.phaseKeys) {
+                    val state = progress.phases[key] ?: PhaseState.Pending
+                    put(JSONObject().apply {
+                        put("key", key)
+                        put("state", state.label)
+                        put("message", (state as? PhaseState.Done)?.message
+                            ?: (state as? PhaseState.Error)?.message
+                            ?: (state as? PhaseState.Running)?.message
+                            ?: (state as? PhaseState.Skipped)?.message
+                            ?: "")
+                        put("completed", key in completed)
+                    })
+                }
+            })
+        }.toString()
+    }
+
+    /**
+     * Estado del Grupo 3: Plataformas opcionales.
+     */
+    @JavascriptInterface
+    fun getGroup3Status(): String {
+        val orch = InstallationOrchestrator(activity)
+        val progress = orch.getGroupProgress(InstallGroup.GROUP3)
+        val completed = getCompletedPhaseKeys()
+
+        return JSONObject().apply {
+            put("groupId", "platforms")
+            put("title", "Plataformas opcionales")
+            put("description", "OpenClaw y otras herramientas")
+            put("isOptional", true)
+            put("isComplete", progress.overallState.name)
+            put("percent", progress.percent)
+            put("done", progress.doneCount)
+            put("total", progress.totalCount)
+            put("phases", JSONArray().apply {
+                for (key in InstallGroup.GROUP3.phaseKeys) {
+                    val state = progress.phases[key] ?: PhaseState.Pending
+                    put(JSONObject().apply {
+                        put("key", key)
+                        put("state", state.label)
+                        put("message", (state as? PhaseState.Done)?.message
+                            ?: (state as? PhaseState.Error)?.message
+                            ?: (state as? PhaseState.Running)?.message
+                            ?: (state as? PhaseState.Skipped)?.message
+                            ?: "")
+                        put("completed", key in completed)
+                    })
+                }
+            })
+        }.toString()
+    }
+
+    /**
+     * Estado de todos los grupos (para la UI principal).
+     */
+    @JavascriptInterface
+    fun getAllGroupsStatus(): String {
+        val orch = InstallationOrchestrator(activity)
+        val allProgress = orch.getAllProgress()
+
+        return JSONObject().apply {
+            for ((group, progress) in allProgress) {
+                put(group.id, JSONObject().apply {
+                    put("state", progress.overallState.name)
+                    put("percent", progress.percent)
+                    put("done", progress.doneCount)
+                    put("total", progress.totalCount)
+                    put("isOptional", group.isOptional)
+                })
+            }
+        }.toString()
+    }
+
+    /**
+     * Instalar plataforma específica (Grupo 3).
+     * Usado desde el dashboard cuando el usuario quiere instalar
+     * plataformas adicionales.
+     */
+    @JavascriptInterface
+    fun installPlatform(id: String) {
+        logBridgeCall("installPlatform", id)
+        scope.launch(Dispatchers.IO) {
+            OpenClawInstaller.runPlatformInstall(
+                activity,
+                platformIds = setOf(id),
+                onProgress = { msg -> emitInstallProgress(msg) },
+                onComplete = { notifyReact("onInstallComplete", "{\"success\":true}") },
+                onError = { error -> notifyReact("onInstallError", JSONObject().apply { put("error", error) }.toString()) }
+            )
+        }
+    }
+
     @JavascriptInterface
     fun startSetup(channel: String) {
+        logBridgeCall("startSetup", channel)
         scope.launch(Dispatchers.IO) {
             OpenClawInstaller.runSetup(
                 activity,

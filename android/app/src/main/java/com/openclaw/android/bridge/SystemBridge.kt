@@ -14,7 +14,6 @@ import android.webkit.WebView
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AppCompatActivity
 import com.openclaw.android.OpenClawGatewayService
-import com.openclaw.android.OpenClawInstaller
 import com.openclaw.android.OpenClawPreferences
 import com.openclaw.android.deleteRecursivelySafe
 import com.openclaw.android.proot.OpenClawProot
@@ -209,7 +208,7 @@ class SystemBridge(
 
     @JavascriptInterface
     fun readOpenclawJson(): String = try {
-        val configFile = File(OpenClawInstaller.getConfigDir(activity), "openclaw.json")
+        val configFile = File(File(activity.filesDir, "home"), ".openclaw/openclaw.json")
         if (configFile.exists()) {
             val content = configFile.readText()
             JSONObject(content) // validate
@@ -228,7 +227,7 @@ class SystemBridge(
     @JavascriptInterface
     fun writeOpenclawJson(content: String): String = try {
         JSONObject(content) // validate
-        val configDir = OpenClawInstaller.getConfigDir(activity)
+        val configDir = File(File(activity.filesDir, "home"), ".openclaw")
         if (!configDir.exists()) configDir.mkdirs()
         File(configDir, "openclaw.json").writeText(content)
         JSONObject().apply { put("success", true) }.toString()

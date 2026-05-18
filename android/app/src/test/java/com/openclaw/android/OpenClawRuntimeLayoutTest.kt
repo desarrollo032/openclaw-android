@@ -17,17 +17,13 @@ class OpenClawRuntimeLayoutTest {
         val proot = OpenClawProot(context)
 
         val homeDir = proot.homeDir
-        val openclawHome = proot.openclawHome
-        val openclawTmp = proot.openclawTmp
         val prootTmp = proot.prootTmpDir
 
         // homeDir y prootTmpDir sí se materializan en disco (los necesita proot).
         homeDir.isDirectory shouldBe true
         prootTmp.isDirectory shouldBe true
 
-        // openclawHome / openclawTmp solo exponen rutas: openclaw las crea por sí mismo.
-        openclawHome.parentFile shouldBe homeDir
-        openclawTmp.parentFile shouldBe openclawHome
+        // openclaw home no se expone ni pre-crea: openclaw lo materializa al ejecutarse.
     }
 
     @Test
@@ -45,7 +41,7 @@ class OpenClawRuntimeLayoutTest {
     }
 
     @Test
-    fun `ensureDirectories creates only critical dirs and skips openclaw home`() {
+    fun `ensureDirectories creates only critical dirs and does not create openclaw home`() {
         val context = RuntimeEnvironment.getApplication()
         val proot = OpenClawProot(context)
 
@@ -59,7 +55,7 @@ class OpenClawRuntimeLayoutTest {
         proot.rootfs.isDirectory shouldBe true
         File(proot.rootfs, "root").isDirectory shouldBe true
 
-        // OPENCLAW_HOME no se pre-crea — openclaw lo materializa al ejecutarse.
+        // OPENCLAW_HOME no se pre-crea — openclaw (paquete npm) lo materializa al ejecutarse.
         openclawHomePath.exists() shouldBe false
     }
 }

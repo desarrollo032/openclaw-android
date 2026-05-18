@@ -1,0 +1,67 @@
+package com.openclaw.android.installer.group2
+
+import com.openclaw.android.OpenClawLogger
+import com.openclaw.android.proot.OpenClawProot
+
+/**
+ * FrameworkInstaller — Instalador del Grupo 2: Frameworks y librerías.
+ *
+ * Responsabilidades:
+ *   - Ejecutar FrameworkInstallScript (nodejs, npm, pnpm, pnpm_env, versions)
+ *   - Verificar que Node.js, npm y pnpm respondan correctamente
+ *   - Reintentar descarga de Node.js si falla
+ *
+ * Asume que el Grupo 1 (BaseEnvironmentInstaller) ya ejecutó correctamente
+ * y que Alpine + proot están operativos.
+ */
+class FrameworkInstaller(
+    private val proot: OpenClawProot
+) {
+
+    fun isComplete(): Boolean {
+        return proot.getCompletedPhases().let { phases ->
+            phases.containsAll(listOf("nodejs", "npm", "pnpm", "versions"))
+        }
+    }
+
+    /**
+     * Ejecuta el Grupo 2 completo dentro del proot.
+     * Retorna true si todo salió bien.
+     */
+    suspend fun install(
+        onProgress: (String) -> Unit,
+        onError: (String) -> Boolean
+    ): Boolean {
+        return try {
+            val script = FrameworkInstallScript.generate()
+            var lastError = "Error sin diagnóstico"
+
+            val code = proot.runInProot(
+                command = listOf("/bin/sh", "-c", script),
+                onOutput = { line ->
+                    onProgress(line)
+                    log(line)
+                    when {
+                        line.startsWith("PHASE:") && line.contains(":error:") -> {
+                            val parts = line.removePrefix("PHASE:").split(":", limit = 3)
+                            lastError = if (parts.size == 3) "${parts[0].uppercase()}: ${parts[2]}" else line
+                        }
+                        line.startsWith("FALLO:") -> lastError = line
+                    }
+                }
+            )
+
+            if (code == 0) {
+                true
+            } else {
+                onError("$lastError [exit=$code]")
+            }
+        } catch (e: Exception) {
+            onError("Error en frameworks: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun log(msg: String) {
+        OpenClawLogger.log(OpenClawProot.TAG, msg)
+    }
+}

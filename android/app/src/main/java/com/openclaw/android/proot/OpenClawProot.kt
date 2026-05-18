@@ -25,9 +25,11 @@ import kotlinx.coroutines.withContext
  *     ├── alpine-rootfs/        Rootfs Alpine completo (~50 MB descomprimido)
  *     │   ├── bin/ etc/ usr/    ← sistema Alpine
  *     │   └── etc/resolv.conf   ← DNS escrito por nosotros
- *     ├── home/.openclaw/       OPENCLAW_HOME (bind → /data/home/.openclaw)
- *     │   └── tmp/              TMPDIR (fix EACCES link())
  *     └── cacheDir/proot-tmp/   PROOT_TMP_DIR
+ *
+ *   NOTA: OPENCLAW_HOME (home/.openclaw/) NO se pre-crea aquí.
+ *   OpenClaw mismo (el paquete npm) lo materializa al ejecutarse
+ *   (mkdir -p atraviesa el bind /data → filesDir).
  *
  *   nativeLibraryDir/libproot.so        ← binario proot estático (~213 KB)
  *   nativeLibraryDir/libproot_loader.so ← loader desacoplado (~5.5 KB)
@@ -51,11 +53,6 @@ class OpenClawProot(private val context: Context) {
     val rootfs: File          get() = File(filesDir, "alpine-rootfs").apply { mkdirs() }
     val prootTmpDir: File     get() = File(context.cacheDir, "proot-tmp").apply { mkdirs() }
     val homeDir: File         get() = File(filesDir, "home").apply { mkdirs() }
-    // OPENCLAW_HOME y su tmp NO se pre-crean: openclaw los materializa al
-    // ejecutarse (mkdir -p atraviesa el bind `/data → filesDir`). Aquí solo
-    // exponemos las rutas para inspección y diagnóstico.
-    val openclawHome: File    get() = File(homeDir, ".openclaw")
-    val openclawTmp: File     get() = File(openclawHome, "tmp")
 
     /** Path absoluto del binario proot. */
     val proot: String         get() = "$nativeDir/libproot.so"
@@ -246,8 +243,9 @@ class OpenClawProot(private val context: Context) {
                 put("LANG",             "en_US.UTF-8")
                 put("LC_ALL",           "en_US.UTF-8")
                 put("OPENCLAW_HOME",    "/data/home/.openclaw")
-                put("SSL_CERT_FILE",    "/etc/ssl/certs/ca-certificates.crt")
-                put("NPM_CONFIG_PREFIX", "/usr/local")
+                put("SSL_CERT_FILE",             "/etc/ssl/certs/ca-certificates.crt")
+                put("NODE_TLS_REJECT_UNAUTHORIZED", "0")
+                put("NPM_CONFIG_PREFIX",          "/usr/local")
                 put("npm_config_prefix", "/usr/local")
                 put("npm_config_cache", "/root/tmp/npm-cache")
             }
@@ -289,6 +287,7 @@ class OpenClawProot(private val context: Context) {
         "LC_ALL=en_US.UTF-8",
         "OPENCLAW_HOME=/data/home/.openclaw",
         "SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt",
+        "NODE_TLS_REJECT_UNAUTHORIZED=0",
         "NPM_CONFIG_PREFIX=/usr/local",
         "npm_config_prefix=/usr/local",
         "npm_config_cache=/root/tmp/npm-cache"
@@ -306,8 +305,8 @@ class OpenClawProot(private val context: Context) {
     /**
      * Crea solo los directorios estrictamente necesarios para que proot
      * arranque: rootfs Alpine, tmp de proot y el bind point `/data/home`.
-     * No se crea `.openclaw` — openclaw lo materializa por sí mismo cuando
-     * corre por primera vez (mkdir -p atraviesa el bind `/data → filesDir`).
+     * No se crea `.openclaw` — openclaw (el paquete npm) lo materializa
+     * por sí mismo cuando corre por primera vez.
      */
     fun ensureDirectories() {
         prootTmpDir

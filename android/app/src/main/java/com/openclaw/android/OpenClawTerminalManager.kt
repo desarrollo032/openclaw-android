@@ -78,7 +78,6 @@ class OpenClawTerminalManager(private val context: Context) {
         Log.d(TAG, "rootfs:  ${proot.rootfs.absolutePath} — installed:${proot.isAlpineInstalled()}")
         Log.d(TAG, "openclaw installed: ${proot.isOpenClawInstalled()}")
         Log.d(TAG, "prootTmpDir: ${proot.prootTmpDir.absolutePath}")
-        Log.d(TAG, "openclawHome: ${proot.openclawHome.absolutePath}")
         Log.d(TAG, "=== FIN DIAGNÓSTICO ===")
     }
 

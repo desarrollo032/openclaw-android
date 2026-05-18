@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.util.Log
+import com.openclaw.android.installer.InstallationOrchestrator
+import com.openclaw.android.installer.model.InstallGroup
 import com.openclaw.android.proot.OpenClawProot
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -12,28 +14,27 @@ import kotlinx.coroutines.withContext
 private const val TAG = "OpenClawInstaller"
 
 /**
- * OpenClawInstaller — Instalación basada en proot + Alpine Linux.
+ * OpenClawInstaller — Fachada para la instalación basada en 3 grupos.
  *
- * Descarga Alpine minirootfs vía OpenClawProot, instala
- * Node.js manual + npm + openclaw dentro del proot.
+ * Delega toda la lógica al [InstallationOrchestrator].
+ * Mantiene los métodos públicos para compatibilidad con el bridge existente.
  *
- * Flujo:
- *   1. [isAlpineSetupComplete] → verifica Alpine + openclaw instalados
- *   2. [runSetup] → descarga Alpine + instala Node.js/npm/openclaw
- *   3. [isOnboardComplete] → verifica si ya se hizo onboard
+ * Flujo completo:
+ *   1. Grupo 1 — Entorno base (Proot + Alpine + dependencias)
+ *   2. Grupo 2 — Frameworks (Node.js + npm + pnpm)
+ *   3. Grupo 3 — Plataformas opcionales (OpenClaw, etc.)
  */
 object OpenClawInstaller {
 
-    /** Directorio donde vive OPENCLAW_HOME. */
-    fun getConfigDir(context: Context): File = File(File(context.filesDir, "home"), ".openclaw")
+    // ── Delegated: Grupo 1 + 2 completos (Alpine + OpenClaw) ──────────────
 
-    /** El setup (Alpine + openclaw) está completo. */
+    /** El setup completo (Alpine + OpenClaw) está instalado. */
     fun isAlpineSetupComplete(context: Context): Boolean {
         val proot = OpenClawProot(context)
         return proot.isAlpineInstalled() && proot.isOpenClawInstalled()
     }
 
-    /** Sólo Alpine instalado (sin openclaw aún). */
+    /** Sólo Alpine instalado (sin OpenClaw aún). */
     fun isAlpineInstalledOnly(context: Context): Boolean {
         val proot = OpenClawProot(context)
         return proot.isAlpineInstalled() && !proot.isOpenClawInstalled()
@@ -44,22 +45,45 @@ object OpenClawInstaller {
         return OpenClawProot(context).isProotPresent()
     }
 
-    // ── Setup orchestration ──────────────────────────────────────────────────
+    // ── Group progress ─────────────────────────────────────────────────────
 
     /**
-     * Flujo completo de instalación dentro de Proot + Alpine Linux:
+     * Obtiene el progreso del Grupo 1.
+     */
+    fun getGroup1Progress(context: Context): Map<String, String> {
+        val orch = InstallationOrchestrator(context)
+        val progress = orch.getGroupProgress(InstallGroup.GROUP1)
+        return progress.phases.mapValues { (_, state) -> state.label }
+    }
+
+    /**
+     * Obtiene el progreso del Grupo 2.
+     */
+    fun getGroup2Progress(context: Context): Map<String, String> {
+        val orch = InstallationOrchestrator(context)
+        val progress = orch.getGroupProgress(InstallGroup.GROUP2)
+        return progress.phases.mapValues { (_, state) -> state.label }
+    }
+
+    /**
+     * Obtiene el progreso del Grupo 3.
+     */
+    fun getGroup3Progress(context: Context): Map<String, String> {
+        val orch = InstallationOrchestrator(context)
+        val progress = orch.getGroupProgress(InstallGroup.GROUP3)
+        return progress.phases.mapValues { (_, state) -> state.label }
+    }
+
+    // ── Setup orchestration ────────────────────────────────────────────────
+
+    /**
+     * Flujo completo de instalación delegado al [InstallationOrchestrator].
      *
-     *   0. Crear directorios críticos en host (ensureDirectories)
-     *   1. Verificar libproot.so presente y ejecutable
-     *   2. Verificar conexión a Internet y espacio disponible
-     *   3. Descargar + extraer Alpine minirootfs ARM64 (~10 MB) con symlinks
-     *   4. Aplicar permisos de ejecución a todos los binarios del rootfs
-     *   5. Sanity check: ejecutar /bin/sh dentro de proot
-     *   6. Instalar Node.js manual, npm y openclaw dentro de Alpine/proot
-     *   7. Abrir openclaw onboard en terminal interactivo desde la UI
-     *
-     * Reporta progreso vía [onProgress]. Llama [onComplete] al terminar,
-     * [onError] si algo falla (con la fase específica que falló).
+     * @param context Contexto de la app
+     * @param channel Canal de OpenClaw ("estable" | "beta")
+     * @param onProgress Callback de progreso (formato PHASE:key:status:msg)
+     * @param onComplete Se llama cuando todo termina exitosamente
+     * @param onError Se llama cuando algo falla
      */
     suspend fun runSetup(
         context: Context,
@@ -68,81 +92,81 @@ object OpenClawInstaller {
         onComplete: () -> Unit,
         onError: (String) -> Unit
     ) = withContext(Dispatchers.IO) {
-        val proot = OpenClawProot(context)
-
-        // ── Paso 0: Crear todas las rutas críticas ANTES de ejecutar Proot ──
-        // Esto evita errores como:
-        //   - "can't chdir('/data/home/.openclaw/.'): No such file or directory"
-        //   - "execve('/bin/sh'): Permission denied" (por rootfs incompleto)
-        //   - "Function not implemented" al hacer chmod dentro de bind-mount
-        onProgress("PHASE:dirs:start:Preparando directorios")
-        proot.ensureDirectories()
-        onProgress("PHASE:dirs:ok:Directorios listos")
-
-        // ── Verificaciones previas ──────────────────────────────────────────
-        // libproot.so debe existir y ser ejecutable
-        if (!proot.isProotPresent()) {
-            val prootFile = File(proot.proot)
-            if (prootFile.exists() && !prootFile.canExecute()) {
-                prootFile.setExecutable(true, false)
-                if (!prootFile.canExecute()) {
-                    onError("libproot.so no es ejecutable — la APK está mal construida")
-                    return@withContext
-                }
-            } else {
-                onError("libproot.so no encontrado en ${proot.proot} — la APK está mal construida")
-                return@withContext
-            }
-        }
-        if (!isNetworkAvailable(context)) {
-            onError("Sin conexión a Internet — se necesita red para descargar Alpine")
-            return@withContext
-        }
+        val orchestrator = InstallationOrchestrator(context)
+        val isNetwork = isNetworkAvailable(context)
         val freeSpace = context.filesDir.freeSpace
-        if (freeSpace < 200 * 1024 * 1024L) {
-            val mbLibres = freeSpace / (1024 * 1024)
-            onError("Espacio insuficiente: ${mbLibres} MB libres, se necesitan 200 MB")
+
+        // ── Grupo 1: Entorno base ─────────────────────────────────────────
+        if (!orchestrator.isGroupComplete(InstallGroup.GROUP1)) {
+            val ok = orchestrator.runGroup1(
+                isNetworkAvailable = isNetwork,
+                freeSpace = freeSpace,
+                onProgress = onProgress,
+                onError = onError
+            )
+            if (!ok) return@withContext
+        } else {
+            onProgress("PHASE:group1:skip:Grupo 1 ya completado")
+        }
+
+        // ── Grupo 2: Frameworks ───────────────────────────────────────────
+        if (!orchestrator.canProceedTo(InstallGroup.GROUP2)) {
+            onError("Grupo 1 no completado — no se puede continuar")
             return@withContext
         }
-
-        try {
-            // ── Paso 1: Alpine ───────────────────────────────────────────────
-            if (!proot.isAlpineInstalled()) {
-                onProgress("PHASE:alpine:start:Descargando y extrayendo Alpine Linux")
-                val ok = proot.downloadAndExtractAlpine(
-                    onProgress = { msg -> onProgress("PHASE:alpine:step:$msg") },
-                    onError = { err ->
-                        onProgress("PHASE:alpine:error:$err")
-                        onError(err)
-                    }
-                )
-                if (!ok) return@withContext
-                onProgress("PHASE:alpine:ok:Alpine listo")
-            } else {
-                onProgress("PHASE:alpine:skip:Alpine ya instalado")
-            }
-
-            // ── Paso 2: Node.js + npm + openclaw + onboard ───────────────────
-            if (!proot.isOpenClawInstalled()) {
-                val ok = proot.installOpenClaw(
-                    channel,
-                    { msg -> onProgress(msg) },
-                    { err -> onError(err) }
-                )
-                if (!ok) return@withContext
-
-                onProgress("Instalación completada ✓")
-                onComplete()
-            } else {
-                onProgress("OpenClaw ya instalado ✓")
-                onComplete()
-            }
-        } catch (e: Exception) {
-            onError("Error en setup: ${e.message ?: e.javaClass.simpleName}")
+        if (!orchestrator.isGroupComplete(InstallGroup.GROUP2)) {
+            val ok = orchestrator.runGroup2(
+                onProgress = onProgress,
+                onError = onError
+            )
+            if (!ok) return@withContext
+        } else {
+            onProgress("PHASE:group2:skip:Grupo 2 ya completado")
         }
+
+        // ── Grupo 3: Plataformas ──────────────────────────────────────────
+        if (!orchestrator.canProceedTo(InstallGroup.GROUP3)) {
+            onError("Grupo 2 no completado — no se puede continuar")
+            return@withContext
+        }
+        if (!orchestrator.isGroupComplete(InstallGroup.GROUP3)) {
+            val ok = orchestrator.runGroup3(
+                selectedPlatformIds = setOf("openclaw"),
+                onProgress = onProgress,
+                onError = onError
+            )
+            if (!ok) return@withContext
+        } else {
+            onProgress("PHASE:group3:skip:Grupo 3 ya completado")
+        }
+
+        onProgress("Instalación completada ✓")
+        onComplete()
     }
 
-    /** Actualizar openclaw dentro del proot. */
+    /**
+     * Ejecuta solo el Grupo 3 (plataformas). Usado desde el dashboard
+     * cuando el usuario quiere instalar plataformas adicionales.
+     */
+    suspend fun runPlatformInstall(
+        context: Context,
+        platformIds: Set<String> = setOf("openclaw"),
+        onProgress: (String) -> Unit,
+        onComplete: () -> Unit,
+        onError: (String) -> Unit
+    ) = withContext(Dispatchers.IO) {
+        val orchestrator = InstallationOrchestrator(context)
+        val ok = orchestrator.runGroup3(
+            selectedPlatformIds = platformIds,
+            onProgress = onProgress,
+            onError = onError
+        )
+        if (ok) onComplete() else onError("Instalación de plataformas falló")
+    }
+
+    // ── Update ─────────────────────────────────────────────────────────────
+
+    /** Actualizar OpenClaw dentro del proot. */
     suspend fun updateOpenClaw(
         context: Context,
         onProgress: (String) -> Unit,
@@ -158,31 +182,25 @@ object OpenClawInstaller {
         if (ok) onDone() else onError("Update falló")
     }
 
-    // ── Uninstall ────────────────────────────────────────────────────────────
+    // ── Uninstall ──────────────────────────────────────────────────────────
 
     /**
-     * Elimina Alpine rootfs, openclaw home y resetea preferencias.
-     * Mantiene archivos de la app (logs, www, etc.).
+     * Elimina Alpine rootfs, OpenClaw home y resetea preferencias.
      */
     fun uninstall(context: Context) {
         val proot = OpenClawProot(context)
         proot.wipeAlpine()
-
-        // Eliminar config de openclaw
-        getConfigDir(context).deleteRecursivelySafe()
-
-        // Limpiar preferencias
+        File(File(context.filesDir, "home"), ".openclaw").deleteRecursivelySafe()
         context.getSharedPreferences(
             OpenClawConstants.PREFS_NAME,
             Context.MODE_PRIVATE
         ).edit().clear().apply()
-
         Log.i(TAG, "Alpine + OpenClaw eliminados correctamente")
     }
 
-    // ── Preference helpers ────────────────────────────────────────────────────
+    // ── Preference helpers ─────────────────────────────────────────────────
 
-    /** ¿El onboard (openclaw onboard) ya se completó? */
+    /** ¿El onboard (OpenClaw onboard) ya se completó? */
     fun isOnboardComplete(context: Context): Boolean {
         val prefs = context.getSharedPreferences(
             OpenClawConstants.PREFS_NAME,
@@ -190,7 +208,7 @@ object OpenClawInstaller {
         )
         return prefs.getBoolean(OpenClawConstants.KEY_ONBOARD_COMPLETE, false) ||
                prefs.getBoolean(OpenClawConstants.KEY_CONFIG_RESTORED, false) ||
-               File(getConfigDir(context), "openclaw.json").exists()
+               File(File(context.filesDir, "home"), ".openclaw").let { File(it, "openclaw.json").exists() }
     }
 
     /** Marcar onboard como completado. */
@@ -212,7 +230,7 @@ object OpenClawInstaller {
         return prefs.getBoolean(OpenClawConstants.KEY_CONFIG_RESTORED, false)
     }
 
-    // ── Connectivity ──────────────────────────────────────────────────────────
+    // ── Connectivity ───────────────────────────────────────────────────────
 
     /** ¿El dispositivo tiene conexión a Internet? */
     fun isNetworkAvailable(context: Context): Boolean {

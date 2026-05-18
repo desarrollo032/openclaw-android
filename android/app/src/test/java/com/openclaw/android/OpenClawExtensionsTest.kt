@@ -33,15 +33,6 @@ class OpenClawExtensionsTest {
         dir.exists() shouldBe false
     }
 
-    // ── OpenClawInstaller.getConfigDir ────────────────────────────────────────
-
-    @Test
-    fun `should return openclaw directory under filesDir home`() {
-        val dir = OpenClawInstaller.getConfigDir(context)
-        dir.name shouldBe ".openclaw"
-        dir.parentFile shouldBe File(context.filesDir, "home")
-    }
-
     // ── isGatewayAlive ────────────────────────────────────────────────────────
 
     @Test

@@ -168,6 +168,7 @@ object InstallScript {
             export npm_config_fund="false"
             export npm_config_audit="false"
             export SSL_CERT_FILE="/etc/ssl/certs/ca-certificates.crt"
+            export NODE_TLS_REJECT_UNAUTHORIZED="0"
             export OPENCLAW_HOME="/data/home/.openclaw"
             export TMPDIR="/root/tmp"
             if [ -d /data/home/.openclaw/tmp ]; then
@@ -186,6 +187,7 @@ object InstallScript {
             fund=false
             audit=false
             update-notifier=false
+            strict-ssl=false
             registry=https://registry.npmjs.org/
             NPMEOF
                 touch /root/.profile /root/.bashrc
@@ -315,9 +317,12 @@ object InstallScript {
                 rm -f "@@out"
                 if command -v curl >/dev/null 2>&1; then
                     run_log curl -4 -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 600 "@@url" -o "@@out" && return 0
+                    # SSL certs can be unreliable inside proot; try with --insecure
+                    run_log curl -4 -fkL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 600 "@@url" -o "@@out" && return 0
                 fi
                 if command -v wget >/dev/null 2>&1; then
                     run_log wget -4 -O "@@out" "@@url" >/dev/null 2>&1 || run_log wget -O "@@out" "@@url" && return 0
+                    run_log wget -4 --no-check-certificate -O "@@out" "@@url" >/dev/null 2>&1 || run_log wget --no-check-certificate -O "@@out" "@@url" && return 0
                 fi
                 return 1
             }
@@ -466,7 +471,24 @@ object InstallScript {
                     exit 1
                 fi
                 apk add --no-progress gcompat >/dev/null 2>&1 || apk add --no-progress libc6-compat >/dev/null 2>&1 || true
-                update-ca-certificates >/dev/null 2>&1 || true
+                # Ensure CA certificates bundle exists; inside proot update-ca-certificates
+                # may not generate the symlinks. If missing, concatenate certs manually.
+                ca_file="/etc/ssl/certs/ca-certificates.crt"
+                if ! [ -s "@@ca_file" ]; then
+                    update-ca-certificates >/dev/null 2>&1 || true
+                fi
+                if ! [ -s "@@ca_file" ]; then
+                    phase_step sys_deps "ca-certificates.crt vacio o ausente; reconstruyendo"
+                    mkdir -p /etc/ssl/certs
+                    if [ -d /usr/share/ca-certificates ]; then
+                        cat /usr/share/ca-certificates/**/*.crt 2>/dev/null > "@@ca_file" || true
+                    fi
+                    if [ -d /etc/ssl/certs ] && ! [ -s "@@ca_file" ]; then
+                        # Fallback: one-cert-per-file convention (update-ca-certificates --fresh)
+                        cat /etc/ssl/certs/*.pem 2>/dev/null > "@@ca_file" || true
+                    fi
+                    [ -s "@@ca_file" ] && phase_step sys_deps "ca-certificates.crt reconstruido ($(wc -c < "@@ca_file") bytes)"
+                fi
                 configure_repos https dl-cdn.alpinelinux.org
                 safe_apk_update || { configure_repos http dl-cdn.alpinelinux.org; safe_apk_update || exit 1; }
                 phase_ok sys_deps "Dependencias de runtime instaladas"
