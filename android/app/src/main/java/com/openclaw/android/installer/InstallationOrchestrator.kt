@@ -208,7 +208,7 @@ class InstallationOrchestrator(
             return@withContext true
         }
 
-        var allOk = true
+        var installOk = true
         for (plugin in platforms) {
             onProgress("PHASE:platform:start:Instalando ${plugin.name}")
             val ok = plugin.install(proot) { line ->
@@ -227,33 +227,36 @@ class InstallationOrchestrator(
                 onProgress("PHASE:platform:ok:${plugin.name} instalado")
                 phaseUpdater("openclaw", PhaseState.Done("${plugin.name} instalado"))
             } else {
-                onError("${plugin.name}: instalación falló")
+                // Grupo 3 es opcional: la falla NO aborta el flujo, solo se reporta.
+                onError("${plugin.name}: instalación falló (continuando — grupo opcional)")
                 phaseUpdater("openclaw", PhaseState.Error("${plugin.name} falló", recoverable = true))
-                allOk = false
+                installOk = false
             }
         }
 
-        // Verify
-        if (allOk) {
-            onProgress("PHASE:verify:start:Verificación final")
-            val verified = platforms.all { plugin ->
-                runCatching { plugin.verify(proot) }.getOrDefault(false)
-            }
-            if (verified) {
-                phaseUpdater("verify", PhaseState.Done("Verificación OK"))
-                onProgress("PHASE:verify:ok:Todo verificado")
-            } else {
-                phaseUpdater("verify", PhaseState.Error("Verificación falló"))
-                onProgress("PHASE:verify:error:Verificación falló")
-                allOk = false
-            }
+        // Verify: solo informativo. Una falla NO retorna false; el grupo es opcional
+        // y el usuario debe poder continuar al dashboard aunque verify no responda.
+        onProgress("PHASE:verify:start:Verificación final")
+        val verified = installOk && platforms.all { plugin ->
+            runCatching { plugin.verify(proot) }.getOrDefault(false)
+        }
+        if (verified) {
+            phaseUpdater("verify", PhaseState.Done("Verificación OK"))
+            onProgress("PHASE:verify:ok:Todo verificado")
+        } else {
+            // No es error fatal: marcamos como skipped/warning para no bloquear el wizard.
+            phaseUpdater("verify", PhaseState.Skipped("Verificación no concluyente"))
+            onProgress("PHASE:verify:skip:Verificación no concluyente — puedes continuar")
         }
 
-        if (allOk) {
-            refreshFromTracker()
+        refreshFromTracker()
+        if (installOk) {
             onProgress("PHASE:group3:ok:Plataformas instaladas")
+        } else {
+            onProgress("PHASE:group3:skip:Grupo 3 con fallos parciales — continuar es seguro")
         }
-        allOk
+        // Siempre true: el grupo es opcional. El que decide la consecuencia es la UI.
+        true
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────

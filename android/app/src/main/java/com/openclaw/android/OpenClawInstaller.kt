@@ -77,14 +77,19 @@ object OpenClawInstaller {
     // ── Setup orchestration ────────────────────────────────────────────────
 
     /**
-     * Flujo completo de instalación delegado al [InstallationOrchestrator].
+     * Flujo del setup base: SOLO Grupos 1 y 2.
+     *
+     * El Grupo 3 (plataformas opcionales) NO se ejecuta aquí — lo decide el
+     * usuario desde el [PlatformSelector] y se dispara con [runPlatformInstall].
      *
      * @param context Contexto de la app
-     * @param channel Canal de OpenClaw ("estable" | "beta")
+     * @param channel Canal por defecto si luego se instala una plataforma
+     *                (compatibilidad de parámetro, no se usa en G1/G2).
      * @param onProgress Callback de progreso (formato PHASE:key:status:msg)
-     * @param onComplete Se llama cuando todo termina exitosamente
+     * @param onComplete Se llama cuando G1 y G2 terminan correctamente
      * @param onError Se llama cuando algo falla
      */
+    @Suppress("UNUSED_PARAMETER")
     suspend fun runSetup(
         context: Context,
         channel: String = "estable",
@@ -124,23 +129,9 @@ object OpenClawInstaller {
             onProgress("PHASE:group2:skip:Grupo 2 ya completado")
         }
 
-        // ── Grupo 3: Plataformas ──────────────────────────────────────────
-        if (!orchestrator.canProceedTo(InstallGroup.GROUP3)) {
-            onError("Grupo 2 no completado — no se puede continuar")
-            return@withContext
-        }
-        if (!orchestrator.isGroupComplete(InstallGroup.GROUP3)) {
-            val ok = orchestrator.runGroup3(
-                selectedPlatformIds = setOf("openclaw"),
-                onProgress = onProgress,
-                onError = onError
-            )
-            if (!ok) return@withContext
-        } else {
-            onProgress("PHASE:group3:skip:Grupo 3 ya completado")
-        }
-
-        onProgress("Instalación completada ✓")
+        // Grupo 3 (plataformas) es OPCIONAL y queda fuera del flujo automático.
+        // El usuario lo dispara desde PlatformSelector → installPlatform(id).
+        onProgress("Entorno base + frameworks listos. Selecciona plataformas opcionales.")
         onComplete()
     }
 
@@ -155,13 +146,32 @@ object OpenClawInstaller {
         onComplete: () -> Unit,
         onError: (String) -> Unit
     ) = withContext(Dispatchers.IO) {
+        // Prerequisitos: G1+G2 deben estar listos antes de Grupo 3.
+        val proot = OpenClawProot(context)
+        val phases = proot.getCompletedPhases()
+        val baseReady = proot.isAlpineInstalled() &&
+            phases.contains("sys_deps") &&
+            phases.contains("nodejs") &&
+            phases.contains("npm") &&
+            phases.contains("pnpm")
+        if (!baseReady) {
+            onError("Entorno base no preparado. Ejecuta primero el setup (Grupos 1 y 2).")
+            return@withContext
+        }
+
         val orchestrator = InstallationOrchestrator(context)
-        val ok = orchestrator.runGroup3(
+        // runGroup3 ahora siempre devuelve true (es opcional); usamos la presencia
+        // real del binario instalado como criterio de éxito.
+        orchestrator.runGroup3(
             selectedPlatformIds = platformIds,
             onProgress = onProgress,
             onError = onError
         )
-        if (ok) onComplete() else onError("Instalación de plataformas falló")
+        val anyInstalled = platformIds.any { id ->
+            com.openclaw.android.installer.group3.PlatformRegistry.getById(id)
+                ?.isInstalled(proot) == true
+        }
+        if (anyInstalled) onComplete() else onError("Ninguna plataforma quedó instalada")
     }
 
     // ── Update ─────────────────────────────────────────────────────────────
@@ -218,6 +228,24 @@ object OpenClawInstaller {
             Context.MODE_PRIVATE
         ).edit()
             .putBoolean(OpenClawConstants.KEY_ONBOARD_COMPLETE, true)
+            .apply()
+    }
+
+    /** ¿El usuario ha saltado explícitamente la instalación automática? */
+    fun isInstallBypassed(context: Context): Boolean {
+        return context.getSharedPreferences(
+            OpenClawConstants.PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).getBoolean(OpenClawConstants.KEY_INSTALL_BYPASSED, false)
+    }
+
+    /** Marcar / desmarcar el bypass de instalación. */
+    fun setInstallBypassed(context: Context, bypassed: Boolean) {
+        context.getSharedPreferences(
+            OpenClawConstants.PREFS_NAME,
+            Context.MODE_PRIVATE
+        ).edit()
+            .putBoolean(OpenClawConstants.KEY_INSTALL_BYPASSED, bypassed)
             .apply()
     }
 

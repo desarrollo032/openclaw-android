@@ -90,7 +90,14 @@ export function Setup({ onComplete }: Props) {
   const [stepIdx, setStepIdx] = useState(() => {
     if (!bridge.isAvailable()) return 0;
     const s = bridge.callJson<SetupStatus>('getSetupStatus');
-    return s?.bootstrapInstalled && s?.alpineReady ? 2 : 0;
+    // Si G1+G2 están listos, el paso "base" está hecho:
+    //   - Si además ya hay una plataforma (G3), saltar al final.
+    //   - Si no, ir al selector de plataformas (paso 1).
+    if (s?.frameworksReady || (s?.bootstrapInstalled && s?.alpineReady)) {
+      if (s?.openclawInstalled) return 2;
+      return 1;
+    }
+    return 0;
   });
 
   const [error, setError] = useState('');
@@ -107,7 +114,9 @@ export function Setup({ onComplete }: Props) {
   useEffect(() => { installingRef.current = installing; }, [installing]);
 
   const loading = bridge.isAvailable() && setupStatus === null && stepIdx === 0;
-  const isAlreadyInstalled = setupStatus?.bootstrapInstalled && setupStatus?.alpineReady;
+  const isAlreadyInstalled =
+    setupStatus?.frameworksReady === true ||
+    (setupStatus?.bootstrapInstalled === true && setupStatus?.alpineReady === true);
   const current = STEPS[stepIdx];
 
   const nextAnim = () => setAnimKey(k => k + 1);
@@ -162,7 +171,8 @@ export function Setup({ onComplete }: Props) {
       const s = refreshStatus();
       refreshGroupStatus();
       refreshCompletedPhases();
-      if (s?.bootstrapInstalled && s?.alpineReady) {
+      // G1+G2 listos = pasar a PlatformSelector (G3 lo decide el usuario).
+      if (s?.frameworksReady || (s?.bootstrapInstalled && s?.alpineReady)) {
         setInstalling(false);
         setStepIdx(1);
         nextAnim();

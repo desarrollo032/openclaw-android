@@ -32,4 +32,5 @@ object OpenClawConstants {
     const val PREFS_NAME = "openclaw_install"
     const val KEY_CONFIG_RESTORED = "config_restored"
     const val KEY_ONBOARD_COMPLETE = "onboard_complete"
+    const val KEY_INSTALL_BYPASSED = "install_bypassed"
 }

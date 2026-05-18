@@ -57,10 +57,22 @@ export function App() {
         setSetupState({ installed: true, onboarded: true })
         return
       }
-      const s = bridge.callJson<{ bootstrapInstalled?: boolean; platformInstalled?: string; onboardComplete?: boolean }>('getSetupStatus')
+      const s = bridge.callJson<{
+        bootstrapInstalled?: boolean
+        platformInstalled?: string
+        onboardComplete?: boolean
+        installBypassed?: boolean
+        frameworksReady?: boolean
+      }>('getSetupStatus')
       if (s) {
+        // 'installed' significa: el wizard puede salir de Setup.
+        //   - bootstrapInstalled = G1+G2 listos (o el usuario hizo bypass persistente).
+        //   - platformInstalled deja de ser requisito: Grupo 3 es opcional.
+        //   - installBypassed persiste el "ir al dashboard" entre sesiones.
+        const bootstrapOk = !!s.bootstrapInstalled || !!s.frameworksReady
+        const installed = bootstrapOk || !!s.installBypassed
         setSetupState({
-          installed: !!s.bootstrapInstalled && !!s.platformInstalled,
+          installed,
           onboarded: !!s.onboardComplete,
         })
       } else {
