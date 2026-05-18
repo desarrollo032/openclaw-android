@@ -1,122 +1,66 @@
 # Módulo Android
 
-App nativa Kotlin que ejecuta el **gateway Node.js de OpenClaw** dentro del sandbox de Android, sin depender de Termux ni Proot.
+Este directorio contiene el proyecto Android real de OpenClaw Android. Ejecuta Gradle desde aquí.
 
----
-
-## Índice
-
-- [Arquitectura general](#arquitectura-general)
-- [Requisitos](#requisitos)
-- [Build](#build)
-- [Instalación en dispositivo](#instalación-en-dispositivo)
-- [Estructura de carpetas](#estructura-de-carpetas)
-- [Documentación detallada](#documentación-detallada)
-
----
-
-## Arquitectura general
+## Contenido
 
 ```text
-┌──────────────────────────────────────────────────────────┐
-│                   UI (React + Vite)                      │
-│      Ejecutándose en WebView con WebViewAssetLoader      │
-└──────────────┬─────────────────────────────▲─────────────┘
-               │ window.OpenClaw              │ CustomEvents
-┌──────────────▼─────────────────────────────┴─────────────┐
-│                  App Android (Kotlin)                    │
-│      Activities · Bridge · GatewayService                │
-│      InstallationOrchestrator (3 grupos: Base/Framework/Platform)
-│      ProcessSupervisor · TerminalManager (4 sesiones)    │
-└──────────────┬─────────────────────────────▲─────────────┘
-               │ ProcessBuilder + PTY         │ stdout/stderr
-┌──────────────▼─────────────────────────────┴─────────────┐
-│              proot + Alpine Linux                         │
-│   sh · node · npm · openclaw (todo dentro del Alpine)    │
-└──────────────────────────────────────────────────────────┘
+android/
+├── app/                  # Módulo com.openclaw.android
+├── docs/                 # Documentación técnica del módulo
+├── gradle/               # Wrapper Gradle
+├── www/                  # React/Vite WebView UI
+├── gradlew(.bat)
+├── settings.gradle.kts
+└── verify_alignment.ps1
 ```
-
----
 
 ## Requisitos
 
-- **Android Studio**: Ladybug o superior.
-- **JDK**: versión **17**.
-- **Node.js**: v20+ (para compilar el frontend React).
-- **Git**: necesario para el versionado dinámico que usa Gradle.
-
-Configuración del módulo Android (definida en `app/build.gradle.kts`):
-
-| Clave | Valor |
-| --- | --- |
-| `compileSdk` | `35` |
-| `minSdk` | `31` (Android 12) |
-| `targetSdk` | `35` (Android 14) |
-| `jvmTarget` | `17` |
-| ABI | `arm64-v8a` |
-
----
+- Android SDK 35.
+- JDK 17+.
+- Node.js 22.
+- Dispositivo Android 12+ `arm64-v8a` para pruebas reales.
 
 ## Build
 
-1. **Clonar** el repositorio.
-2. **Compilar el frontend** (opcional — Gradle lo hace automáticamente):
-
-   ```bash
-   cd www
-   npm install
-   npm run build
-   ```
-
-3. **Compilar el APK** desde Android Studio (`Build > Assemble Debug`) o desde terminal:
-
-   ```bash
-   ./gradlew assembleDebug
-   ```
-
-   Para una build de release:
-
-   ```bash
-   ./gradlew assembleRelease
-   ```
-
----
-
-## Instalación en dispositivo
-
-El APK generado queda en:
-
-```
-app/build/outputs/apk/debug/app-debug.apk
+```powershell
+npm --prefix www ci
+.\gradlew.bat :app:buildWebUI
+.\gradlew.bat :app:compileDebugKotlin
+.\gradlew.bat :app:assembleDebug
 ```
 
-Instálalo con:
+El APK debug queda en:
 
-```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+```text
+android/app/build/outputs/apk/debug/
 ```
 
----
+## Tests
 
-## Estructura de carpetas
+```powershell
+.\gradlew.bat :app:testDebugUnitTest
+npm --prefix www test -- --run
+```
 
-| Ruta | Contenido |
-| --- | --- |
-| `app/` | Código fuente Kotlin: Activities, servicios, Bridge, instalador modular. |
-| `app/src/main/java/com/openclaw/android/installer/` | Módulos de instalación: orchestrator, ProcessSupervisor, grupos 1/2/3. |
-| `app/src/main/assets/` | Payload, migración y bundle web. |
-| `www/` | Frontend React 19 + Vite + TypeScript + Tailwind. |
-| `libs/` | AARs nativos (`terminal-emulator.aar`, `terminal-view.aar`). |
-| `docs/` | Documentación técnica del módulo. |
+## Arquitectura rápida
 
----
+- `OpenClawDashboardActivity`: WebView principal e inyección del bridge.
+- `AndroidBridge`: fachada `@JavascriptInterface`.
+- `installer/`: instalación por grupos.
+- `proot/`: Alpine, proot, scripts y extracción.
+- `OpenClawGatewayService`: gateway en foreground service.
+- `OpenClawTerminalActivity`: terminal PTY nativa.
 
-## Documentación detallada
+## Documentos internos
 
 - [Arquitectura](docs/ARQUITECTURA.md)
-- [Bridge Android ↔ React](docs/BRIDGE.md)
-- [Proceso de instalación](docs/INSTALACION.md)
-- [Gestión del Gateway](docs/GATEWAY.md)
-- [Terminal PTY](docs/TERMINAL.md)
+- [Instalación](docs/INSTALACION.md)
+- [Bridge](docs/BRIDGE.md)
+- [Gateway](docs/GATEWAY.md)
+- [Terminal](docs/TERMINAL.md)
 - [Frontend React](docs/REACT_FRONTEND.md)
-- [Reglas críticas de desarrollo](docs/REGLAS_CRITICAS.md)
+- [Reglas críticas](docs/REGLAS_CRITICAS.md)
+- [Revisión y optimización](docs/REVIEW_OPTIMIZATION.md)
+- [Alineación 16 KB](GUIA_ALINEACION_16KB.md)

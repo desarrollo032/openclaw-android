@@ -1,97 +1,51 @@
 # Política de seguridad
 
----
-
-## Índice
-
-- [Versiones con soporte](#versiones-con-soporte)
-- [Reporte de vulnerabilidades](#reporte-de-vulnerabilidades)
-- [Tiempos de respuesta](#tiempos-de-respuesta)
-- [Arquitectura de seguridad](#arquitectura-de-seguridad)
-- [Qué protege OpenClaw](#qué-protege-openclaw)
-- [Fuera de alcance](#fuera-de-alcance)
-
----
+OpenClaw Android ejecuta herramientas de desarrollo dentro de un rootfs Alpine gestionado por la app. El objetivo de seguridad principal es aislar y supervisar procesos locales, no ofrecer un sandbox de alta seguridad frente a código malicioso.
 
 ## Versiones con soporte
 
-| Versión | ¿Soportada? |
-| --- | --- |
-| `1.0.x` | ✅ |
-
----
+El soporte activo se concentra en la rama `main` y en los tags publicados en GitHub Releases. Las builds debug generadas por CI son artefactos de validación y no equivalen a una distribución firmada de producción.
 
 ## Reporte de vulnerabilidades
 
-> **No abras un issue público en GitHub** para reportar vulnerabilidades de seguridad.
+No abras issues públicos con secretos, tokens, payloads explotables o instrucciones de abuso. Reporta de forma privada al mantenedor del repositorio con:
 
-Reporta de forma responsable a través de **[GitHub Security Advisories](https://github.com/desarrollo032/openclaw-android/security/advisories/new)**.
-
-### Qué incluir
-
-- Descripción clara de la vulnerabilidad.
+- Versión o commit afectado.
+- Dispositivo, versión de Android y ABI.
 - Pasos de reproducción.
-- Evaluación de impacto.
-- Sugerencia de corrección (si la tienes).
+- Logs mínimos necesarios, con tokens redactados.
+- Impacto esperado y alcance.
 
----
+## Superficie sensible
 
-## Tiempos de respuesta
+- `window.OpenClaw`, el bridge JavaScript expuesto al WebView.
+- Gateway local y token de autenticación.
+- Terminal PTY y comandos ejecutados dentro de Alpine.
+- Instalador proot/Alpine y scripts `apk`, Node.js, npm y pnpm.
+- Manejo de archivos importados por el usuario.
+- Logs persistidos en almacenamiento privado de la app.
 
-| Etapa | Plazo |
-| --- | --- |
-| **Acuse de recibo** | 48 horas |
-| **Evaluación** | 1 semana |
-| **Corrección** | 2 semanas (para problemas críticos) |
+## Controles actuales
 
----
-
-## Arquitectura de seguridad
-
-OpenClaw en Android ejecuta binarios Linux dentro de un contenedor **proot + Alpine Linux**. El modelo de seguridad se basa en este entorno:
-
-```
-┌───────────────────────────────────────────────────┐
-│ Kernel Android (SELinux aplicado)                  │
-│ ┌───────────────────────────────────────────────┐ │
-│ │ Sandbox de la app (com.openclaw.android)       │ │
-│ │ ┌───────────────────────────────────────────┐ │ │
-│ │ │ proot (traductor de syscalls, userspace)   │ │ │
-│ │ │ ┌───────────────────────────────────────┐ │ │ │
-│ │ │ │ Alpine Linux rootfs                    │ │ │ │
-│ │ │ │ · /bin/sh (busybox)                    │ │ │ │
-│ │ │ │ · Node.js + npm (via apk)              │ │ │ │
-│ │ │ │ · openclaw (via npm)                   │ │ │ │
-│ │ │ └───────────────────────────────────────┘ │ │ │
-│ │ └───────────────────────────────────────────┘ │ │
-│ └───────────────────────────────────────────────┘ │
-└───────────────────────────────────────────────────┘
-```
-
-### Capas de aislamiento
-
-1. **Sandbox de la app Android** — la app corre en su propio namespace Linux bajo `com.openclaw.android`; no accede a datos de otras apps.
-2. **SELinux** — el control de acceso obligatorio (MAC) de Android aplica a todos los procesos de la app.
-3. **Sin root** — todo el stack corre como usuario sin privilegios. `proot` traduce syscalls para simular root dentro del contenedor, usando `-0` (fake root) para compatibilidad con Samsung Knox.
-4. **proot** — capa de traducción de syscalls que permite ejecutar un rootfs Linux completo sin permisos de root reales. Usa `--link2symlink` para manejar symlinks de Alpine sin depender de `symlink()` del kernel.
-5. **Filesystem privado** — el rootfs Alpine y los datos de OpenClaw viven en `context.filesDir` y `context.cacheDir`, inaccesibles para otras apps.
-
----
-
-## Qué protege OpenClaw
-
-- **Acceso no autorizado** al sistema Android o a datos de otras apps (Android sandbox).
-- **Ejecución de código** fuera del sandbox de la app (SELinux + app sandbox).
-- **Path traversal** desde el contenedor proot hacia rutas del sistema (bind mounts controlados).
-- **Tokens efímeros** — el token de dashboard (UUID + timestamp) nunca se persiste a disco.
-
----
+- Gateway ejecutado como foreground service.
+- `ProcessSupervisor` para timeouts, límites de reinicio, limpieza de procesos y throttling de logs.
+- Token local para llamadas al gateway.
+- Redacción de tokens conocidos en logs.
+- Rootfs bajo almacenamiento privado de la app.
+- Bridge dividido por dominios: setup, gateway, terminal y sistema.
 
 ## Fuera de alcance
 
-| Componente | Dónde reportar |
-| --- | --- |
-| Vulnerabilidades del core OpenClaw | [OpenClaw upstream](https://github.com/openclaw/openclaw) |
-| Vulnerabilidades de proot | [proot-rs / proot](https://github.com/proot-me/proot-rs) |
-| Vulnerabilidades de Alpine Linux | [Alpine Security](https://alpinelinux.org/security/) |
-| Seguridad a nivel del dispositivo (dispositivos rooteados, bootloaders desbloqueados) | No aplica |
+- Dispositivos rooteados o comprometidos.
+- Código arbitrario que el usuario decide instalar dentro de Alpine.
+- Secretos pegados manualmente en terminal o logs.
+- Builds modificadas fuera del repositorio.
+- Vulnerabilidades en dependencias upstream que no tengan parche disponible.
+
+## Recomendaciones para cambios
+
+- No expongas métodos de bridge que ejecuten comandos sin validación clara.
+- No registres tokens, rutas sensibles o contenido completo de archivos de usuario.
+- Evita abrir puertos externos; el gateway debe seguir siendo local.
+- Mantén scripts de instalación idempotentes y con errores explícitos por fase.
+- Verifica cambios de seguridad con tests o una reproducción manual documentada.
