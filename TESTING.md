@@ -11,7 +11,6 @@ Suite de pruebas del proyecto **OpenClaw Android**: tests Kotlin, React y E2E.
 - [Tests Kotlin (Android)](#tests-kotlin-android)
 - [Tests React (frontend)](#tests-react-frontend)
 - [Tests E2E (Playwright)](#tests-e2e-playwright)
-- [Scripts de ejecución](#scripts-de-ejecución)
 - [Cobertura](#cobertura)
 - [CI/CD](#cicd)
 - [Buenas prácticas](#buenas-prácticas)
@@ -181,30 +180,6 @@ projects: [
   { name: 'Mobile Safari', use: { ...devices['iPhone 12'] } },
 ]
 ```
-
----
-
-## Scripts de ejecución
-
-### Unix / Linux / macOS
-
-```bash
-./scripts/run-tests.sh        # todos
-./scripts/run-tests.sh -k     # solo Kotlin
-./scripts/run-tests.sh -r     # solo React
-./scripts/run-tests.sh -e     # solo E2E
-./scripts/run-tests.sh -c     # cobertura
-```
-
-### Windows
-
-```powershell
-.\scripts\run-tests.bat       # todos
-.\scripts\run-tests.bat -k    # solo Kotlin
-.\scripts\run-tests.bat -r    # solo React
-.\scripts\run-tests.bat -e    # solo E2E
-```
-
 ---
 
 ## Cobertura
