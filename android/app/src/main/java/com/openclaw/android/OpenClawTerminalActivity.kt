@@ -18,6 +18,7 @@ import android.view.*
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import com.openclaw.android.installer.ProcessSupervisor
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
@@ -28,7 +29,10 @@ import kotlin.math.roundToInt
 private const val TAG = "OpenClawTermAct"
 
 /**
- * OpenClawTerminalActivity — Optimizado para móvil.
+ * OpenClawTerminalActivity — Optimizado para móvil con soporte multi-sesión.
+ *
+ * Soporta hasta [OpenClawTerminalManager.MAX_SESSIONS] sesiones simultáneas.
+ * La sesión visible se puede cambiar con los métodos estáticos.
  */
 class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
 
@@ -47,6 +51,10 @@ class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
     companion object {
         private var activeActivity: WeakReference<OpenClawTerminalActivity>? = null
 
+        /**
+         * Lanza la terminal con un comando inicial.
+         * Reusa la activity existente si está abierta.
+         */
         fun launchWithCommand(context: Context, command: String) {
             val active = activeActivity?.get()
             if (active != null && !active.isFinishing && !active.isDestroyed) {
@@ -62,11 +70,75 @@ class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
             }
             context.startActivity(intent)
         }
+
+        // ── Multi-session static API ──────────────────────────────────────
+
+        /** Lista de sesiones activas (id, label, created, running). */
+        fun getSessionList(): List<Map<String, Any?>> {
+            val act = activeActivity?.get() ?: return emptyList()
+            return act.manager.getSessionList().map { info ->
+                mapOf(
+                    "id" to info.id,
+                    "label" to info.label,
+                    "createdAt" to info.createdAt,
+                    "isRunning" to info.isRunning,
+                    "isActive" to (info.id == act.manager.getActiveSession()?.id)
+                )
+            }
+        }
+
+        /** ID de la sesión activa actual. */
+        fun getActiveSessionId(): String? =
+            activeActivity?.get()?.manager?.getActiveSession()?.id
+
+        /** Cambia la sesión activa por ID. */
+        fun switchActiveSession(id: String): Boolean {
+            val act = activeActivity?.get() ?: return false
+            val success = act.manager.switchSession(id)
+            if (success) {
+                act.runOnUiThread {
+                    val session = act.manager.getActiveSession()
+                    if (session != null) {
+                        act.terminalView.attachSession(session.session)
+                        act.titleView.text = session.label
+                    }
+                }
+            }
+            return success
+        }
+
+        /** Cierra una sesión específica. */
+        fun closeTerminalSession(id: String): Boolean {
+            val act = activeActivity?.get() ?: return false
+            return act.manager.closeSession(id).also { success ->
+                if (success) {
+                    act.runOnUiThread {
+                        val active = act.manager.getActiveSession()
+                        if (active != null) {
+                            act.terminalView.attachSession(active.session)
+                            act.titleView.text = active.label
+                        } else {
+                            // No hay más sesiones — cerrar actividad
+                            act.finish()
+                        }
+                    }
+                }
+            }
+        }
+
+        /** Escribe datos en una sesión específica. */
+        fun writeToSession(id: String, data: String): Boolean {
+            val act = activeActivity?.get() ?: return false
+            val info = act.manager.getSession(id) ?: return false
+            info.session.write(data)
+            return true
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         activeActivity = WeakReference(this)
+        ProcessSupervisor.resetThrottle()
         pendingInitialCommand = intent.getStringExtra("initial_command")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         manager = OpenClawTerminalManager(this)
@@ -83,16 +155,19 @@ class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent) // Actualizar el intent de la actividad
-        
+        setIntent(intent)
+
         // Si recibimos un comando y ya hay una sesión, ejecutarlo
         intent.getStringExtra("initial_command")?.let { writeCommand(it) }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        if (activeActivity?.get() === this) activeActivity = null
-        terminalSession?.finishIfRunning(); terminalSession = null
+        if (activeActivity?.get() === this) {
+            // Limpiar sesiones al destruir la actividad
+            manager.closeAllSessions()
+            activeActivity = null
+        }
     }
 
     private fun buildLayout(): View {
@@ -189,9 +264,36 @@ class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
         }
         bar.addView(titleView)
 
+        // Barra de sesiones: indicador y cambio de sesión
+        bar.addView(buildSessionSwitcher())
         bar.addView(toolbarBtn("≡") { showToolbarMenu() })
         bar.addView(toolbarBtn("✕") { finish() })
         return bar
+    }
+
+    private fun buildSessionSwitcher(): View {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, dp(4), 0)
+        }
+
+        // Botón nueva sesión
+        container.addView(toolbarBtn("+") {
+            if (manager.canCreateSession()) {
+                val client = this@OpenClawTerminalActivity
+                val newSession = manager.createSession(client, "Shell #${manager.sessionCount() + 1}")
+                if (newSession != null) {
+                    terminalView.attachSession(newSession.session)
+                    titleView.text = newSession.label
+                    Log.d(TAG, "Nueva sesión creada: ${newSession.id}")
+                }
+            } else {
+                Toast.makeText(this, "Máximo ${OpenClawTerminalManager.MAX_SESSIONS} sesiones", Toast.LENGTH_SHORT).show()
+            }
+        })
+
+        return container
     }
 
     private fun toolbarBtn(label: String, onClick: () -> Unit) = TextView(this).apply {
@@ -208,17 +310,53 @@ class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
             add(0, 1, 0, "Fuente +")
             add(0, 2, 1, "Fuente -")
             add(0, 3, 2, "Limpiar")
-            add(0, 4, 3, "Reiniciar")
+            add(0, 4, 3, "Nueva sesión")
+            add(0, 5, 4, "Cerrar sesión")
+            add(0, 6, 5, "Reiniciar")
         }
         popup.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> changeFontSize(2f)
                 2 -> changeFontSize(-2f)
                 3 -> terminalSession?.write("clear\n")
-                4 -> restartSession()
+                4 -> createNewSession()
+                5 -> closeCurrentSession()
+                6 -> restartSession()
             }; true
         }
         popup.show()
+    }
+
+    private fun createNewSession() {
+        if (!manager.canCreateSession()) {
+            Toast.makeText(this, "Máximo ${OpenClawTerminalManager.MAX_SESSIONS} sesiones", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val client = this@OpenClawTerminalActivity
+        val newSession = manager.createSession(client, "Shell #${manager.sessionCount() + 1}")
+        if (newSession != null) {
+            // Transferir el TerminalView a la nueva sesión
+            terminalView.attachSession(newSession.session)
+            terminalSession = newSession.session
+            titleView.text = newSession.label
+            Log.d(TAG, "Nueva sesión creada: ${newSession.id}")
+        }
+    }
+
+    private fun closeCurrentSession() {
+        val active = manager.getActiveSession() ?: return
+        if (manager.sessionCount() <= 1) {
+            // Última sesión — cerrar actividad
+            finish()
+            return
+        }
+        manager.closeSession(active.id)
+        val nextActive = manager.getActiveSession()
+        if (nextActive != null) {
+            terminalView.attachSession(nextActive.session)
+            terminalSession = nextActive.session
+            titleView.text = nextActive.label
+        }
     }
 
     private fun changeFontSize(delta: Float) {
@@ -269,25 +407,28 @@ class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
 
     private fun startSession() {
         // Con toybox nativo no verificar busybox — siempre hay shell
-        terminalSession = manager.createSession(this)
-        if (terminalSession == null) {
+        val sessionInfo = manager.createSession(this, "Terminal", command = null)
+        if (sessionInfo == null) {
             showErrorOverlay(
                 "No se pudo iniciar el terminal.\n" +
                 "Shell /system/bin/sh no disponible."
             )
             return
         }
-        terminalView.attachSession(terminalSession)
+
+        terminalSession = sessionInfo.session
+        terminalView.attachSession(sessionInfo.session)
         terminalView.requestFocus()
         showKeyboard()
+        titleView.text = sessionInfo.label
 
         // Verificar toybox al iniciar (informativo)
         terminalSession?.write(
             "echo '=== OpenClaw Terminal ===' && " +
-            "echo \"Shell: \$(which sh)\" && " +
-            "echo \"Toybox: \$(toybox 2>/dev/null | " +
+            "echo \"Shell: \\$(which sh)\" && " +
+            "echo \"Toybox: \\$(toybox 2>/dev/null | " +
             "head -1 || echo 'usando system/bin')\" && " +
-            "echo '========================'\n"
+            "echo '========================'\\n"
         )
     }
 
@@ -303,7 +444,10 @@ class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
     }
 
     private fun restartSession() {
-        terminalSession?.finishIfRunning()
+        val active = manager.getActiveSession()
+        if (active != null) {
+            manager.closeSession(active.id)
+        }
         startSession()
     }
 
@@ -314,7 +458,20 @@ class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
     }
 
     override fun onSessionFinished(s: TerminalSession) {
-        runOnUiThread { updateDot(false) }
+        runOnUiThread {
+            updateDot(false)
+            // Marcar como no corriendo en el manager
+            val info = manager.getSessionList().find { it.session === s }
+            info?.let {
+                val updated = it.copy(isRunning = false)
+                manager.javaClass.getDeclaredField("sessions").let { field ->
+                    field.isAccessible = true
+                    @Suppress("UNCHECKED_CAST")
+                    val map = field.get(manager) as MutableMap<String, OpenClawTerminalManager.SessionInfo>
+                    map[it.id] = updated
+                }
+            }
+        }
     }
 
     override fun onTitleChanged(s: TerminalSession) {
@@ -340,13 +497,25 @@ class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
     override fun onTerminalCursorStateChange(b: Boolean) {
         refreshTerminal()
     }
-    override fun logError(t: String?, m: String?) {}
-    override fun logWarn(t: String?, m: String?) {}
-    override fun logInfo(t: String?, m: String?) {}
-    override fun logDebug(t: String?, m: String?) {}
+    override fun logError(t: String?, m: String?) {
+        if (m != null) ProcessSupervisor.throttledLog(t ?: TAG, "[ERR] $m")
+    }
+    override fun logWarn(t: String?, m: String?) {
+        if (m != null) ProcessSupervisor.throttledLog(t ?: TAG, "[WARN] $m")
+    }
+    override fun logInfo(t: String?, m: String?) {
+        if (m != null) ProcessSupervisor.throttledLog(t ?: TAG, "[INFO] $m")
+    }
+    override fun logDebug(t: String?, m: String?) {
+        if (m != null) ProcessSupervisor.throttledLog(t ?: TAG, "[DEBUG] $m")
+    }
     override fun logVerbose(t: String?, m: String?) {}
-    override fun logStackTraceWithMessage(t: String?, m: String?, e: Exception?) {}
-    override fun logStackTrace(t: String?, e: Exception?) {}
+    override fun logStackTraceWithMessage(t: String?, m: String?, e: Exception?) {
+        if (e != null) Log.e(t ?: TAG, m ?: "", e)
+    }
+    override fun logStackTrace(t: String?, e: Exception?) {
+        if (e != null) Log.e(t ?: TAG, "", e)
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -410,12 +579,24 @@ class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
         override fun onEmulatorSet() {}
         override fun isTerminalViewSelected() = true
         override fun onCodePoint(c: Int, ctrl: Boolean, s: TerminalSession?) = false
-        override fun logError(t: String?, m: String?) {}
-        override fun logWarn(t: String?, m: String?) {}
-        override fun logInfo(t: String?, m: String?) {}
-        override fun logDebug(t: String?, m: String?) {}
+        override fun logError(t: String?, m: String?) {
+            if (m != null) ProcessSupervisor.throttledLog(t ?: TAG, "[ERR] $m")
+        }
+        override fun logWarn(t: String?, m: String?) {
+            if (m != null) ProcessSupervisor.throttledLog(t ?: TAG, "[WARN] $m")
+        }
+        override fun logInfo(t: String?, m: String?) {
+            if (m != null) ProcessSupervisor.throttledLog(t ?: TAG, "[INFO] $m")
+        }
+        override fun logDebug(t: String?, m: String?) {
+            if (m != null) ProcessSupervisor.throttledLog(t ?: TAG, "[DEBUG] $m")
+        }
         override fun logVerbose(t: String?, m: String?) {}
-        override fun logStackTraceWithMessage(t: String?, m: String?, e: Exception?) {}
-        override fun logStackTrace(t: String?, e: Exception?) {}
+        override fun logStackTraceWithMessage(t: String?, m: String?, e: Exception?) {
+            if (e != null) Log.e(t ?: TAG, m ?: "", e)
+        }
+        override fun logStackTrace(t: String?, e: Exception?) {
+            if (e != null) Log.e(t ?: TAG, "", e)
+        }
     }
 }

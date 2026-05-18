@@ -8,6 +8,7 @@ import com.openclaw.android.OpenClawConstants
 import com.openclaw.android.OpenClawInstaller
 import com.openclaw.android.OpenClawLogger
 import com.openclaw.android.installer.InstallationOrchestrator
+import com.openclaw.android.installer.ProcessSupervisor
 import com.openclaw.android.installer.model.InstallGroup
 import com.openclaw.android.installer.model.PhaseState
 import com.openclaw.android.proot.InstallPhaseTracker
@@ -364,15 +365,30 @@ class SetupBridge(
         }.toString())
     }
 
+    // ── Throttle de progreso ───────────────────────────────────────────
+
+    private var lastProgressEmit = 0L
+    private var progressSkipCount = 0
+
     /**
      * Convierte una línea cruda de progreso en un evento estructurado.
+     * Aplica throttling: máximo 1 evento cada 50ms para no saturar el WebView.
+     * Las líneas intermedias se descartan silenciosamente (se acumula contador).
+     * Los eventos PHASE con start/ok/error/skip SIEMPRE se emiten (force = true).
      */
     fun emitInstallProgress(rawLine: String) {
         val phaseRegex = Regex("^PHASE:([^:]+):([a-z]+)(?::(.*))?$")
         val match = phaseRegex.find(rawLine)
+        val now = System.currentTimeMillis()
+
+        // Determinar si este evento debe emitirse forzosamente
+        val isPhaseEvent = match != null
+        val phaseStatus = match?.groupValues?.getOrNull(2) ?: ""
+        val force = isPhaseEvent && (phaseStatus in setOf("start", "ok", "error", "skip"))
+
         val json = JSONObject()
-        if (match != null) {
-            val (key, status, detail) = match.destructured
+        if (isPhaseEvent) {
+            val (key, status, detail) = match!!.destructured
             json.put("phase", key)
             json.put("phaseStatus", status)
             json.put("message", detail)
@@ -383,6 +399,24 @@ class SetupBridge(
             json.put("message", rawLine)
             json.put("logLine", rawLine)
         }
-        notifyReact("onInstallProgress", json.toString())
+
+        // Throttle: emitir si es forzoso o pasaron 50ms desde el último
+        if (force || now - lastProgressEmit >= 50) {
+            if (progressSkipCount > 0) {
+                // Enviar línea de resumen antes del evento actual
+                val summaryJson = JSONObject().apply {
+                    put("phase", "")
+                    put("phaseStatus", "throttle")
+                    put("message", "[... $progressSkipCount líneas suprimidas]")
+                    put("logLine", "[... $progressSkipCount líneas suprimidas]")
+                }
+                notifyReact("onInstallProgress", summaryJson.toString())
+                progressSkipCount = 0
+            }
+            lastProgressEmit = now
+            notifyReact("onInstallProgress", json.toString())
+        } else {
+            progressSkipCount++
+        }
     }
 }

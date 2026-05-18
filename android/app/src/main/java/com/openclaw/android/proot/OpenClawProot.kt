@@ -6,7 +6,10 @@ import com.openclaw.android.OpenClawLogger
 import com.openclaw.android.deleteRecursivelySafe
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.TimeUnit
 
 /**
  * OpenClawProot — Fachada principal de la integración proot + Alpine Linux.
@@ -38,6 +41,9 @@ class OpenClawProot(private val context: Context) {
 
     companion object {
         const val TAG = "OpenClawProot"
+
+        /** Tiempo máximo de ejecución para procesos dentro de proot (10 minutos). */
+        const val PROOT_TIMEOUT_MS = 10 * 60 * 1000L
 
         /** Rutas del openclaw.mjs dentro del rootfs Alpine (npm global). */
         val OPENCLAW_PATHS_INSIDE_ALPINE = listOf(
@@ -181,23 +187,47 @@ class OpenClawProot(private val context: Context) {
     /**
      * Ejecuta un comando dentro del Alpine de forma bloqueante (suspend)
      * y retorna el código de salida.
+     *
+     * Timeout: [PROOT_TIMEOUT_MS] (10 min). Si el proceso excede el límite,
+     * se mata forzosamente y se retorna -1.
+     *
+     * Cleanup: Siempre destruye el proceso en `finally` para evitar zombies.
      */
     suspend fun runInProot(
         command: List<String>,
         onOutput: (String) -> Unit
     ): Int = withContext(Dispatchers.IO) {
+        var proc: Process? = null
         try {
-            val proc = buildProotProcess(command).start()
-            proc.inputStream.bufferedReader().forEachLine { line ->
-                AndroidLog.d(TAG, line)
-                onOutput(line)
+            proc = buildProotProcess(command).start()
+            val activeProc = proc
+
+            withTimeout(PROOT_TIMEOUT_MS) {
+                activeProc.inputStream.bufferedReader().forEachLine { line ->
+                    AndroidLog.d(TAG, line)
+                    onOutput(line)
+                }
+                activeProc.waitFor()
             }
-            proc.waitFor()
+
+            proc.exitValue()
+        } catch (e: TimeoutCancellationException) {
+            val msg = "El comando excedió el límite de ${PROOT_TIMEOUT_MS / 60_000} minutos"
+            log(msg)
+            AndroidLog.e(TAG, msg)
+            onOutput("[timeout] $msg")
+            -1
         } catch (e: Exception) {
             log("proot error: ${e.message}")
             AndroidLog.e(TAG, "proot error: ${e.message}", e)
             onOutput("[error] ${e.message}")
             -1
+        } finally {
+            if (proc?.isAlive == true) {
+                AndroidLog.w(TAG, "Process still alive after timeout/error — destroying forcible")
+                proc.destroyForcibly()
+                proc.waitFor(5, TimeUnit.SECONDS)
+            }
         }
     }
 

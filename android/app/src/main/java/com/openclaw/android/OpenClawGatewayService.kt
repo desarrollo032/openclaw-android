@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.openclaw.android.installer.ProcessSupervisor
 import com.openclaw.android.proot.OpenClawProot
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,6 +18,16 @@ private const val TAG = "OpenClawGW"
 
 enum class GatewayState { STARTING, READY, RESTARTING, FAILED }
 
+/**
+ * OpenClawGatewayService — Servicio foreground del gateway OpenClaw.
+ *
+ * Mejoras implementadas:
+ *   - Límite de reinicios: máximo [ProcessSupervisor.MAX_RESTARTS] reinicios
+ *     en una ventana de [ProcessSupervisor.RESTART_WINDOW_MS] ms.
+ *     Si se excede, se detiene el servicio y se muestra FAILED.
+ *   - Logs con throttling via [ProcessSupervisor.throttledLog].
+ *   - Uptime tracking y notificación con estado preciso.
+ */
 class OpenClawGatewayService : Service() {
 
     private var gatewayProcess: Process? = null
@@ -75,6 +86,8 @@ class OpenClawGatewayService : Service() {
         super.onCreate()
         OpenClawLogger.init(this)
         createNotificationChannel()
+        // Resetear contador de reinicios al crear el servicio
+        ProcessSupervisor.resetRestartCount("gateway")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -112,9 +125,12 @@ class OpenClawGatewayService : Service() {
 
     override fun onDestroy() {
         serviceScope.cancel()
+        // Usar ProcessSupervisor para cleanup
+        ProcessSupervisor.kill("gateway")
         gatewayProcess?.destroyForcibly()
         gatewayProcess = null
         _state.value = GatewayState.FAILED
+        markProcessStop()
         OpenClawLogger.log(TAG, "Service destroyed")
         super.onDestroy()
     }
@@ -130,7 +146,18 @@ class OpenClawGatewayService : Service() {
             val alive = gatewayProcess?.isAlive == true
             if (!alive) {
                 val exit = try { gatewayProcess?.exitValue() } catch (_: Exception) { null }
-                OpenClawLogger.log(TAG, "Process died (exit=$exit) — restarting in 3s")
+                OpenClawLogger.log(TAG, "Process died (exit=$exit) — attempting restart")
+
+                // Verificar límite de reinicios via ProcessSupervisor
+                if (!ProcessSupervisor.canRestart("gateway")) {
+                    val msg = "Límite de ${ProcessSupervisor.MAX_RESTARTS} reinicios alcanzado — el gateway no se recuperará automáticamente"
+                    OpenClawLogger.log(TAG, msg)
+                    _state.value = GatewayState.FAILED
+                    updateNotification()
+                    stopSelf()
+                    return
+                }
+
                 restartCount++
                 _state.value = GatewayState.RESTARTING
                 updateNotification()
@@ -144,6 +171,7 @@ class OpenClawGatewayService : Service() {
                 if (_state.value != GatewayState.READY) {
                     _state.value = GatewayState.READY
                     restartCount = 0
+                    ProcessSupervisor.resetRestartCount("gateway")
                     updateNotification()
                     OpenClawLogger.log(TAG, "Gateway is READY")
                 }
@@ -189,12 +217,13 @@ class OpenClawGatewayService : Service() {
             _state.value = GatewayState.STARTING
             updateNotification()
 
-            // Capturar stdout/stderr
+            // Capturar stdout/stderr con throttling
             val proc = gatewayProcess!!
             serviceScope.launch(Dispatchers.IO) {
                 try {
                     proc.inputStream.bufferedReader().forEachLine { line ->
-                        OpenClawLogger.log(TAG, line)
+                        // Usar throttledLog en vez de log directo
+                        ProcessSupervisor.throttledLog(TAG, line)
                     }
                     val exit = proc.waitFor()
                     OpenClawLogger.log(TAG, "Proceso terminó con código: $exit")
@@ -238,13 +267,14 @@ class OpenClawGatewayService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val maxRestarts = ProcessSupervisor.MAX_RESTARTS
         val (title, text) = when (_state.value) {
             GatewayState.READY      -> {
                 val uptime = formatUptime()
                 "🦀 OpenClaw · Activo" to "127.0.0.1:18789 · $uptime"
             }
             GatewayState.RESTARTING ->
-                "🦀 OpenClaw · Reiniciando..." to "Intento $restartCount de 3"
+                "🦀 OpenClaw · Reiniciando..." to "Intento $restartCount de $maxRestarts"
             GatewayState.STARTING   ->
                 "🦀 OpenClaw · Iniciando..." to "Arrancando gateway proot..."
             GatewayState.FAILED     ->
@@ -290,5 +320,26 @@ class OpenClawGatewayService : Service() {
     private fun updateNotification() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.notify(OpenClawConstants.NOTIFICATION_ID, buildNotification())
+    }
+
+    // ── Health check ──────────────────────────────────────────────────────────
+
+    /**
+     * Verifica que el gateway responde vía HTTP.
+     * Timeout de 5 segundos para no bloquear el loop.
+     */
+    private fun isGatewayAlive(): Boolean {
+        return try {
+            val url = java.net.URL("http://${OpenClawConstants.GATEWAY_HOST}:${OpenClawConstants.GATEWAY_PORT}/health")
+            val conn = url.openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            val code = conn.responseCode
+            conn.disconnect()
+            code in 200..399
+        } catch (e: Exception) {
+            ProcessSupervisor.throttledLog(TAG, "Health check failed: ${e.message}")
+            false
+        }
     }
 }

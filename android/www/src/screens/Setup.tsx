@@ -453,7 +453,6 @@ export function Setup({ onComplete }: Props) {
                 phaseLabels={PHASE_LABELS}
                 phaseSkippable={{ sys_deps: true }}
                 installing={installing}
-                errorPhase={errorPhase}
                 onSkip={handleSkipPhase}
               />
 
@@ -471,7 +470,6 @@ export function Setup({ onComplete }: Props) {
                 phaseLabels={PHASE_LABELS}
                 phaseSkippable={{ nodejs: true, npm: true, pnpm: true, pnpm_env: true, versions: true }}
                 installing={installing}
-                errorPhase={errorPhase}
                 onSkip={handleSkipPhase}
               />
 

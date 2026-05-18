@@ -20,13 +20,13 @@ const GROUP_ICONS: Record<string, LucideIcon> = {
 };
 
 const GROUP_ACCENTS: Record<string, string> = {
-  base: 'bg-cyan-soft border-cyan/20',
+  base: 'bg-cyan-500/10 border-cyan-500/20',
   frameworks: 'bg-purple-500/10 border-purple-500/20',
   platforms: 'bg-accent-soft border-accent/20',
 };
 
 const GROUP_ICON_COLORS: Record<string, string> = {
-  base: 'text-cyan',
+  base: 'text-cyan-400',
   frameworks: 'text-purple-400',
   platforms: 'text-accent',
 };
@@ -42,7 +42,6 @@ interface GroupCardProps {
   total: number;
   phases: PhaseInfo[];
   installing?: boolean;
-  errorPhase?: string | null;
   onSkip?: (key: string) => void;
   children?: React.ReactNode;
   phaseLabels?: Record<string, string>;
@@ -59,9 +58,7 @@ export function GroupCard({
   done,
   total,
   phases,
-  logLines,
   installing,
-  errorPhase,
   onSkip,
   children,
   phaseLabels = {},
@@ -125,7 +122,6 @@ export function GroupCard({
           maxHeight="200px"
           onSkip={onSkip}
           installing={installing}
-          errorPhase={errorPhase}
         />
       )}
 

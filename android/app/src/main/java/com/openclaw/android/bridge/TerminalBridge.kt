@@ -6,6 +6,8 @@ import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
 import com.openclaw.android.OpenClawDashboardActivity
 import com.openclaw.android.OpenClawTerminalActivity
+import com.openclaw.android.OpenClawTerminalManager
+import com.openclaw.android.installer.ProcessSupervisor
 import com.openclaw.android.proot.OpenClawProot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,8 +20,9 @@ import org.json.JSONObject
  *
  * Responsabilidades:
  *   - Abrir/mostrar terminal nativo
- *   - Sesiones (create, switch, close, write)
+ *   - Hasta 4 sesiones simultáneas (create, switch, close, write por ID)
  *   - Ejecutar comandos sincrónicos y asíncronos
+ *   - Logs con throttling via ProcessSupervisor
  */
 class TerminalBridge(
     private val activity: AppCompatActivity,
@@ -27,6 +30,9 @@ class TerminalBridge(
     private val scope: CoroutineScope,
     private val logBridgeCall: (String, String?) -> Unit
 ) {
+    // Mantenemos un manager interno para operaciones bridge que no pasan
+    // por la Activity de terminal (e.g. sesiones headless para comandos)
+    private val headlessManager by lazy { OpenClawTerminalManager(activity) }
 
     @JavascriptInterface
     fun openTerminal() {
@@ -48,30 +54,68 @@ class TerminalBridge(
         }
     }
 
-    @JavascriptInterface
-    fun createSession(): String =
-        JSONObject().apply { put("id", "native") }.toString()
+    // ── Multi-sesión ────────────────────────────────────────────────────
 
     @JavascriptInterface
-    @Suppress("UNUSED_PARAMETER")
-    fun switchSession(_id: String) {}
-
-    @JavascriptInterface
-    @Suppress("UNUSED_PARAMETER")
-    fun closeSession(_id: String) {}
-
-    @JavascriptInterface
-    fun getTerminalSessions(): String = JSONArray().toString()
-
-    @JavascriptInterface
-    @Suppress("UNUSED_PARAMETER")
-    fun writeToTerminal(_id: String, data: String) {
-        if (data.isNotBlank()) launchInteractiveCommand(data)
+    fun createSession(): String {
+        // Nota: la sesión real se crea en OpenClawTerminalActivity.
+        // Este método expone el estado al frontend.
+        return JSONObject().apply {
+            put("id", "native")
+            put("maxSessions", OpenClawTerminalManager.MAX_SESSIONS)
+            put("activeSessions", 1)
+        }.toString()
     }
+
+    @JavascriptInterface
+    fun getTerminalSessions(): String {
+        // Retorna la lista de sesiones activas desde el Activity si está visible
+        return try {
+            val sessions = getAllSessionInfo()
+            JSONArray(sessions.map { info ->
+                JSONObject().apply {
+                    put("id", info.id)
+                    put("label", info.label)
+                    put("createdAt", info.createdAt)
+                    put("isRunning", info.isRunning)
+                    put("isActive", info.id == getActiveSessionId())
+                }
+            }).toString()
+        } catch (e: Exception) {
+            JSONArray().toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun switchSession(id: String) {
+        logBridgeCall("switchSession", id)
+        // Intentar switchear en el Activity si está abierto
+        switchSessionInternal(id)
+    }
+
+    @JavascriptInterface
+    fun closeSession(id: String) {
+        logBridgeCall("closeSession", id)
+        closeSessionInternal(id)
+    }
+
+    @JavascriptInterface
+    fun writeToTerminal(id: String?, data: String) {
+        if (data.isNotBlank()) {
+            if (id != null && id != "native" && id.isNotEmpty()) {
+                writeToSession(id, data)
+            } else {
+                launchInteractiveCommand(data)
+            }
+        }
+    }
+
+    // ── Comandos ─────────────────────────────────────────────────────────
 
     @JavascriptInterface
     fun launchInteractiveCommand(command: String) {
         logBridgeCall("launchInteractiveCommand", command)
+        ProcessSupervisor.throttledLog(TAG, "Command: $command")
         activity.runOnUiThread {
             OpenClawTerminalActivity.launchWithCommand(activity, command)
         }
@@ -106,14 +150,66 @@ class TerminalBridge(
 
     @JavascriptInterface
     fun runCommandAsync(callbackId: String, command: String) {
+        logBridgeCall("runCommandAsync", "$command → cb:$callbackId")
         scope.launch(Dispatchers.IO) {
-            val result = runCommand(command)
+            // Usar ProcessSupervisor para ejecución con timeout
+            val proot = OpenClawProot(activity)
+            val pb = proot.buildProotProcess(listOf("/bin/sh", "-c", command))
+
+            val result = ProcessSupervisor.execute(
+                id = "async-$callbackId",
+                pb = pb,
+                timeoutMs = ProcessSupervisor.QUICK_TIMEOUT_MS,
+                description = "Async command: $command"
+            )
+
+            val jsonResult = JSONObject().apply {
+                put("exitCode", result.exitCode)
+                put("stdout", result.output.joinToString("\n"))
+                put("error", result.error ?: "")
+                put("timedOut", result.timedOut)
+            }
+
             activity.runOnUiThread {
                 webView.evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('native:command_result_$callbackId', { detail: $result }));",
+                    "window.dispatchEvent(new CustomEvent('native:command_result_$callbackId', { detail: ${jsonResult} }));",
                     null
                 )
             }
         }
+    }
+
+    // ── Helpers internos ─────────────────────────────────────────────────
+
+    private fun getAllSessionInfo(): List<SessionInfo> {
+        // Obtener sesiones del Activity de terminal si está activo
+        return OpenClawTerminalActivity.getSessionList()
+    }
+
+    private fun getActiveSessionId(): String? {
+        return OpenClawTerminalActivity.getActiveSessionId()
+    }
+
+    private fun switchSessionInternal(id: String): Boolean {
+        return OpenClawTerminalActivity.switchActiveSession(id)
+    }
+
+    private fun closeSessionInternal(id: String): Boolean {
+        return OpenClawTerminalActivity.closeTerminalSession(id)
+    }
+
+    private fun writeToSession(id: String, data: String): Boolean {
+        return OpenClawTerminalActivity.writeToSession(id, data)
+    }
+
+    private data class SessionInfo(
+        val id: String,
+        val label: String,
+        val createdAt: Long,
+        val isRunning: Boolean
+    )
+
+    companion object {
+        private const val TAG = "TerminalBridge"
     }
 }
