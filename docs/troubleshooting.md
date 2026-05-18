@@ -117,11 +117,11 @@ Si aparece el error "gateway already running", consulta la sección anterior.
 ping -c 3 8.8.8.8
 ```
 
-2. **Reintentar la instalación**: Vuelve al wizard de setup e inicia la instalación de nuevo. `ProcessSupervisor` permite hasta 3 reinicios en una ventana de 5 minutos.
+1. **Reintentar la instalación**: Vuelve al wizard de setup e inicia la instalación de nuevo. `ProcessSupervisor` permite hasta 3 reinicios en una ventana de 5 minutos.
 
-3. **Procesos colgados**: Si el sistema reporta "supervised process (tag) did not finish in time", el proceso fue terminado. Espera 30 segundos y reintenta.
+2. **Procesos colgados**: Si el sistema reporta "supervised process (tag) did not finish in time", el proceso fue terminado. Espera 30 segundos y reintenta.
 
-4. **Si persiste**: Aumenta el timeout manualmente en `OpenClawProot.kt` (constante `PROOT_TIMEOUT_MS`) o verifica que Alpine no esté corrupto reinstalando desde cero.
+3. **Si persiste**: Aumenta el timeout manualmente en `OpenClawProot.kt` (constante `PROOT_TIMEOUT_MS`) o verifica que Alpine no esté corrupto reinstalando desde cero.
 
 ---
 

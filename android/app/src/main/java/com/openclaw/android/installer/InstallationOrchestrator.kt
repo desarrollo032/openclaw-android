@@ -70,7 +70,7 @@ class InstallationOrchestrator(
             tracker.markPhaseSkipped(key)
         }
         val skippedPhases = group.phaseKeys.associateWith {
-            PhaseState.Skipped("Saltado por el usuario") as PhaseState
+            PhaseState.Skipped("Saltado por el usuario")
         }
         when (group) {
             InstallGroup.GROUP1 -> group1Progress = group1Progress.withPhases(skippedPhases)
@@ -203,7 +203,7 @@ class InstallationOrchestrator(
         if (platforms.isEmpty()) {
             onProgress("PHASE:group3:skip:No hay plataformas seleccionadas")
             group3Progress = group3Progress.withPhases(
-                InstallGroup.GROUP3.phaseKeys.associateWith { PhaseState.Skipped("Sin selección") as PhaseState }
+                InstallGroup.GROUP3.phaseKeys.associateWith { PhaseState.Skipped("Sin selección") }
             )
             return@withContext true
         }

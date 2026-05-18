@@ -116,6 +116,10 @@ object InstallScript {
                     run_log apk add --no-progress --no-cache "@@pkg"
                     code="@@?"
                 fi
+                if apk info -e "@@pkg" >/dev/null 2>&1; then
+                    phase_step "@@key" "ok @@label (instalado)"
+                    return 0
+                fi
                 return "@@code"
             }
 

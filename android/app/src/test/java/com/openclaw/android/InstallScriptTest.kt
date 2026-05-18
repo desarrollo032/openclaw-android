@@ -1,5 +1,6 @@
 package com.openclaw.android
 
+import com.openclaw.android.installer.group1.BaseInstallScript
 import com.openclaw.android.proot.InstallScript
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -41,6 +42,20 @@ class InstallScriptTest {
         script.shouldContain("/etc/apk/repositories")
         script.shouldContain("rm -rf /var/cache/apk")
         script.shouldContain("apk update")
+    }
+
+    @Test
+    fun `apk package install succeeds when apk database shows package installed after add`() {
+        val scripts = listOf(
+            InstallScript.generate(),
+            BaseInstallScript.generate()
+        )
+
+        scripts.forEach { script ->
+            script.shouldContain("if apk info -e \"${'$'}pkg\" >/dev/null 2>&1; then")
+            script.shouldContain("ok ${'$'}label (instalado)")
+            script.shouldContain("return 0")
+        }
     }
 
     @Test
