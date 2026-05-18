@@ -74,11 +74,11 @@ class TerminalBridge(
             val sessions = getAllSessionInfo()
             JSONArray(sessions.map { info ->
                 JSONObject().apply {
-                    put("id", info.id)
-                    put("label", info.label)
-                    put("createdAt", info.createdAt)
-                    put("isRunning", info.isRunning)
-                    put("isActive", info.id == getActiveSessionId())
+                    put("id", info["id"] as? String ?: "")
+                    put("label", info["label"] as? String ?: "")
+                    put("createdAt", info["createdAt"] as? Long ?: 0L)
+                    put("isRunning", info["isRunning"] as? Boolean ?: false)
+                    put("isActive", (info["id"] as? String) == getActiveSessionId())
                 }
             }).toString()
         } catch (e: Exception) {
@@ -181,7 +181,7 @@ class TerminalBridge(
 
     // ── Helpers internos ─────────────────────────────────────────────────
 
-    private fun getAllSessionInfo(): List<SessionInfo> {
+    private fun getAllSessionInfo(): List<Map<String, Any?>> {
         // Obtener sesiones del Activity de terminal si está activo
         return OpenClawTerminalActivity.getSessionList()
     }

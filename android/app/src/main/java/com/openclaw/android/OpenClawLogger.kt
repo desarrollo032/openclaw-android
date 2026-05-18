@@ -31,7 +31,8 @@ object OpenClawLogger {
     @Volatile private var sensitiveToken: String? = null
 
     // Contexto de aplicación (se inicializa en la primera llamada)
-    @Volatile private var appContext: Context? = null
+    @Volatile
+    internal var appContext: Context? = null
 
     // ── Init ──────────────────────────────────────────────────────────────────
 

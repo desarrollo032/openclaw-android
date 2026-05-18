@@ -460,16 +460,10 @@ class OpenClawTerminalActivity : AppCompatActivity(), TerminalSessionClient {
     override fun onSessionFinished(s: TerminalSession) {
         runOnUiThread {
             updateDot(false)
-            // Marcar como no corriendo en el manager
+            // Marcar como no corriendo en el manager (método público, sin reflection)
             val info = manager.getSessionList().find { it.session === s }
             info?.let {
-                val updated = it.copy(isRunning = false)
-                manager.javaClass.getDeclaredField("sessions").let { field ->
-                    field.isAccessible = true
-                    @Suppress("UNCHECKED_CAST")
-                    val map = field.get(manager) as MutableMap<String, OpenClawTerminalManager.SessionInfo>
-                    map[it.id] = updated
-                }
+                manager.markSessionRunning(it.id, false)
             }
         }
     }

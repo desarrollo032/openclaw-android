@@ -63,13 +63,11 @@ object ProcessSupervisor {
         if (force || now - lastLogTime >= 50) {
             if (logSkipCount > 0) {
                 Log.w(tag, "[... $logSkipCount líneas suprimidas por throttle]")
-                OpenClawLogger.init(OpenClawLogger.appContext ?: return true)
                 OpenClawLogger.log(tag, "[throttle] ... $logSkipCount líneas suprimidas")
                 logSkipCount = 0
             }
             lastLogTime = now
             Log.d(tag, message)
-            OpenClawLogger.init(OpenClawLogger.appContext ?: return true)
             OpenClawLogger.log(tag, message)
             return true
         }

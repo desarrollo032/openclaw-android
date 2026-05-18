@@ -197,6 +197,13 @@ class OpenClawTerminalManager(private val context: Context) {
         sessions.entries.sortedBy { it.value.createdAt }.map { it.value }
 
     /**
+     * Marca una sesión como running/no running.
+     */
+    fun markSessionRunning(id: String, isRunning: Boolean) {
+        sessions.computeIfPresent(id) { _, info -> info.copy(isRunning = isRunning) }
+    }
+
+    /**
      * Cantidad de sesiones activas.
      */
     fun sessionCount(): Int = sessions.size
