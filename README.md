@@ -2,7 +2,7 @@
 
 > Ejecuta **OpenClaw** de forma nativa dentro de Android — usando un contenedor **proot + Alpine Linux**, sin Termux ni root.
 
-![OpenClaw en Android](docs/images/openclaw_android.jpg)
+![OpenClaw en Android](docs/images/openclaw_android.png)
 
 ---
 
@@ -66,13 +66,13 @@
 
 ## Estructura del repositorio
 
-| Ruta | Descripción |
-| --- | --- |
-| `android/app/` | Código Kotlin: Activities, servicios, Bridge, instalador modular. |
+| Ruta                                                        | Descripción                                                                            |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `android/app/`                                              | Código Kotlin: Activities, servicios, Bridge, instalador modular.                      |
 | `android/app/src/main/java/com/openclaw/android/installer/` | Módulos de instalación: `InstallationOrchestrator`, `ProcessSupervisor`, grupos 1/2/3. |
-| `android/www/` | Frontend React + Vite + TypeScript. |
-| `android/docs/` | Guías técnicas de la app Android. |
-| `docs/` | Guías operativas, troubleshooting y planes. |
+| `android/www/`                                              | Frontend React + Vite + TypeScript.                                                    |
+| `android/docs/`                                             | Guías técnicas de la app Android.                                                      |
+| `docs/`                                                     | Guías operativas, troubleshooting y planes.                                            |
 
 ---
 
