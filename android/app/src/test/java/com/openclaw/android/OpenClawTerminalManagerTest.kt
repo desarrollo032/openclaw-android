@@ -21,8 +21,9 @@ class OpenClawTerminalManagerTest {
         val env = proot.buildShellEnv().toList()
 
         env.shouldContain("HOME=/root")
+        env.shouldContain("PWD=/root")
         env.shouldContain("OPENCLAW_HOME=/data/home/.openclaw")
-        env.shouldContain("TMPDIR=/data/home/.openclaw/tmp")
+        env.shouldContain("TMPDIR=/root/tmp")
         env.shouldContain("PROOT_NO_SECCOMP=1")
         env.shouldContain("PROOT_TMP_DIR=${proot.prootTmpDir.absolutePath}")
         env.shouldContain("PATH=/usr/local/bin:/usr/local/node/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin")

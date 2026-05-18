@@ -51,8 +51,11 @@ class OpenClawProot(private val context: Context) {
     val rootfs: File          get() = File(filesDir, "alpine-rootfs").apply { mkdirs() }
     val prootTmpDir: File     get() = File(context.cacheDir, "proot-tmp").apply { mkdirs() }
     val homeDir: File         get() = File(filesDir, "home").apply { mkdirs() }
-    val openclawHome: File    get() = File(homeDir, ".openclaw").apply { mkdirs() }
-    val openclawTmp: File     get() = File(openclawHome, "tmp").apply { mkdirs() }
+    // OPENCLAW_HOME y su tmp NO se pre-crean: openclaw los materializa al
+    // ejecutarse (mkdir -p atraviesa el bind `/data → filesDir`). Aquí solo
+    // exponemos las rutas para inspección y diagnóstico.
+    val openclawHome: File    get() = File(homeDir, ".openclaw")
+    val openclawTmp: File     get() = File(openclawHome, "tmp")
 
     /** Path absoluto del binario proot. */
     val proot: String         get() = "$nativeDir/libproot.so"
@@ -265,7 +268,7 @@ class OpenClawProot(private val context: Context) {
         "--bind=/dev/urandom",
         "--bind=${filesDir.canonicalPath}:/data",
         "--bind=${prootTmpDir.canonicalPath}:/tmp",
-        "--cwd=/data/home/.openclaw",
+        "--cwd=/root",
         "/bin/sh",
         "-i"
     )
@@ -276,8 +279,8 @@ class OpenClawProot(private val context: Context) {
         "PROOT_NO_SECCOMP=1",
         "PROOT_LOADER=$nativeDir/libproot_loader.so",
         "HOME=/root",
-        "PWD=/data/home/.openclaw",
-        "TMPDIR=/data/home/.openclaw/tmp",
+        "PWD=/root",
+        "TMPDIR=/root/tmp",
         "PATH=/usr/local/bin:/usr/local/node/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin",
         "ENV=/root/.profile",
         "TERM=xterm-256color",
@@ -300,12 +303,15 @@ class OpenClawProot(private val context: Context) {
         prootTmpDir.mkdirs()
     }
 
-    /** Crea todos los directorios críticos en el host Android. */
+    /**
+     * Crea solo los directorios estrictamente necesarios para que proot
+     * arranque: rootfs Alpine, tmp de proot y el bind point `/data/home`.
+     * No se crea `.openclaw` — openclaw lo materializa por sí mismo cuando
+     * corre por primera vez (mkdir -p atraviesa el bind `/data → filesDir`).
+     */
     fun ensureDirectories() {
         prootTmpDir
         homeDir
-        openclawHome
-        openclawTmp
         rootfs
         File(rootfs, "root").mkdirs()
         File(rootfs, ".l2s").mkdirs()
