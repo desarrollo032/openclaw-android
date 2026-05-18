@@ -28,7 +28,7 @@ class OpenClawTerminalManager(private val context: Context) {
      *
      * El TerminalSession recibe:
      *   - executable    = libproot.so (desde nativeLibraryDir)
-     *   - initialDir    = /data/home/.openclaw (dentro del proot)
+     *   - initialDir    = /root (HOME dentro del proot)
      *   - arguments     = --link2symlink -0 --rootfs=... --bind=... --cwd=... /bin/sh
      *   - environment   = KEY=VALUE array (PROOT_TMP_DIR, PATH, etc.)
      *
@@ -45,7 +45,7 @@ class OpenClawTerminalManager(private val context: Context) {
 
             val shellCmd = proot.buildShellCommand()
             val shellEnv = proot.buildShellEnv()
-            val cwd = "/data/home/.openclaw"
+            val cwd = "/root"
 
             Log.d(TAG, "Iniciando sesión PTY con proot + Alpine")
             Log.d(TAG, "Ejecutable: ${proot.proot}")

@@ -12,22 +12,20 @@ import org.robolectric.RuntimeEnvironment
 class OpenClawRuntimeLayoutTest {
 
     @Test
-    fun `proot lazy properties create expected directory structure`() {
+    fun `proot path properties expose the expected layout`() {
         val context = RuntimeEnvironment.getApplication()
         val proot = OpenClawProot(context)
 
-        // Acceder a las propiedades lazy fuerza la creación de directorios
         val homeDir = proot.homeDir
         val openclawHome = proot.openclawHome
         val openclawTmp = proot.openclawTmp
         val prootTmp = proot.prootTmpDir
 
+        // homeDir y prootTmpDir sí se materializan en disco (los necesita proot).
         homeDir.isDirectory shouldBe true
-        openclawHome.isDirectory shouldBe true
-        openclawTmp.isDirectory shouldBe true
         prootTmp.isDirectory shouldBe true
 
-        // Verificar jerarquía
+        // openclawHome / openclawTmp solo exponen rutas: openclaw las crea por sí mismo.
         openclawHome.parentFile shouldBe homeDir
         openclawTmp.parentFile shouldBe openclawHome
     }
@@ -47,18 +45,21 @@ class OpenClawRuntimeLayoutTest {
     }
 
     @Test
-    fun `ensureDirectories creates all critical dirs`() {
+    fun `ensureDirectories creates only critical dirs and skips openclaw home`() {
         val context = RuntimeEnvironment.getApplication()
         val proot = OpenClawProot(context)
 
-        // Llamar a ensureDirectories y verificar que todos existen
+        val openclawHomePath = File(proot.homeDir, ".openclaw")
+        openclawHomePath.deleteRecursively()
+
         proot.ensureDirectories()
 
         proot.prootTmpDir.isDirectory shouldBe true
         proot.homeDir.isDirectory shouldBe true
-        proot.openclawHome.isDirectory shouldBe true
-        proot.openclawTmp.isDirectory shouldBe true
         proot.rootfs.isDirectory shouldBe true
         File(proot.rootfs, "root").isDirectory shouldBe true
+
+        // OPENCLAW_HOME no se pre-crea — openclaw lo materializa al ejecutarse.
+        openclawHomePath.exists() shouldBe false
     }
 }
