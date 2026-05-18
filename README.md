@@ -132,7 +132,6 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 ### Operación y troubleshooting
 - [docs/troubleshooting.md](docs/troubleshooting.md)
-- [docs/disable-phantom-process-killer.md](docs/disable-phantom-process-killer.md)
 
 ---
 
