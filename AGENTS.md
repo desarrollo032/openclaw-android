@@ -15,10 +15,6 @@ workflows, comandos y reglas críticas extraídos de [README.md](README.md),
 | `android/www/` | Frontend React 19 + Vite 7 + Tailwind 4. |
 | `android/docs/` | Documentación del módulo Android. |
 | `docs/` | Guías operativas y troubleshooting. |
-| `scripts/` | Utilidades de instalación, build y test. |
-| `platforms/` | Plugins por plataforma. |
-| `tests/` | Verificadores y smoke tests. |
-| Raíz (`install.sh`, `update.sh`, `oa.sh`, `bootstrap.sh`, `post-setup.sh`, ...) | Scripts shell del instalador/updater. |
 
 ---
 
@@ -97,30 +93,6 @@ cd android
 ./gradlew :app:jacocoTestReport         # cobertura → app/build/reports/jacoco/
 ```
 
-### Suite completa via scripts
-
-```bash
-./scripts/run-tests.sh        # todos
-./scripts/run-tests.sh -k     # solo Kotlin
-./scripts/run-tests.sh -r     # solo React
-./scripts/run-tests.sh -e     # solo E2E
-./scripts/run-tests.sh -c     # con cobertura
-```
-
-En Windows: `.\scripts\run-tests.bat` con los mismos flags.
-
-### Validación de scripts shell
-
-```bash
-bash -n install.sh
-bash -n update-core.sh
-bash -n oa.sh
-shellcheck -e SC2015,SC2016 <script>.sh
-```
-
-CI ejecuta `shellcheck` sobre `**/*.sh` excluyendo `android/app/build/`,
-`node_modules/` y `.agent/`.
-
 ### Markdown lint
 
 ```bash
@@ -130,21 +102,13 @@ markdownlint-cli2 '.github/**/*.md' 'docs/**/*.md' \
   '!android/www/dist' '!android/app/build'
 ```
 
-### Sync check `post-setup.sh`
-
-`post-setup.sh` (raíz) y `android/app/src/main/assets/scripts/post-setup.sh`
-deben ser **idénticos**. CI lo verifica con `diff -q`. Si modificas uno, copia
-el cambio al otro antes de commitear (el script de assets también se regenera
-durante `:app:bundleScripts`).
-
 ### Activar pre-commit hooks
 
 ```bash
 git config core.hooksPath .githooks
 ```
 
-Ejecutan automáticamente: `ktlint` + `detekt` (Kotlin), `shellcheck` (shell),
-`markdownlint` (md), `eslint` (frontend) y el sync check de `post-setup.sh`.
+Ejecutan automáticamente: `ktlint` + `detekt` (Kotlin), `markdownlint` (md) y `eslint` (frontend).
 
 ---
 
@@ -153,11 +117,7 @@ Ejecutan automáticamente: `ktlint` + `detekt` (Kotlin), `shellcheck` (shell),
 | Workflow | Jobs |
 | --- | --- |
 | `android-build.yml` | `build-www` (npm ci → npm run build → www.zip), `build-apk` (gradle assembleDebug + updateVersionFromGit), `release` (en tags `v*`). |
-| `code-quality.yml` | `shellcheck`, `script-sync` (post-setup.sh), `markdownlint`, `doc-freshness`, `kotlin-lint` (ktlintCheck/detekt, fallback `:app:lintDebug`), `unit-tests` (`./gradlew test`). |
-
-`doc-freshness` advierte si cambias scripts/docs principales sin actualizar
-README/CHANGELOG, y exige sincronizar las variantes `.ko.md` / `.zh.md` cuando
-existen.
+| `code-quality.yml` | `markdownlint`, `kotlin-lint` (ktlintCheck/detekt, fallback `:app:lintDebug`), `unit-tests` (`./gradlew test`). |
 
 Las releases automáticas se disparan al hacer push de tags `v*` y empaquetan el
 APK debug junto con `www.zip`.
@@ -179,9 +139,6 @@ APK debug junto con `www.zip`.
   proot + Alpine instalado en almacenamiento privado, no como binarios nativos
   de Android. Antes de tocar el runtime lee
   [android/docs/REGLAS_CRITICAS.md](android/docs/REGLAS_CRITICAS.md).
-- **Compatibilidad Termux**: los scripts shell deben funcionar con `$PREFIX` y
-  sin root (estilo POSIX-compatible, 4 espacios de indentación; convenciones en
-  `scripts/lib.sh`).
 - **Idempotencia**: los scripts de instalación/actualización deben poder
   ejecutarse múltiples veces sin efectos secundarios.
 - **Rango Android**: `minSdk 31`, `targetSdk 35`, `compileSdk 35`, ABI única
