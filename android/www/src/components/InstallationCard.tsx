@@ -1,163 +1,193 @@
-import { useState, useCallback, useEffect } from 'react'
-import { bridge } from '../lib/bridge'
-import { CheckSquare, Package, Wrench, AlertCircle, RefreshCw, Play } from 'lucide-react'
+/**
+ * InstallationCard
+ * Muestra el estado de las plataformas instalables (Grupo 3) en el dashboard.
+ * Si hay plataformas disponibles para instalar, muestra botón de acción.
+ */
 
-interface AlpineStatus {
-  alpine: boolean       // Alpine rootfs installed
-  node: boolean         // Node.js installed inside Alpine
-  openclaw: boolean     // openclaw npm package installed
-  onboard: boolean      // onboard completed
+import { useState, useCallback, useEffect } from 'react';
+import { bridge } from '../lib/bridge';
+import {
+  Puzzle,
+  Check,
+  RefreshCw,
+  Play,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import type { PlatformInfo } from '../installer/types';
+
+interface Group3Response {
+  groupId: string;
+  title: string;
+  isComplete: string;
+  percent: number;
+  done: number;
+  total: number;
+  isOptional: boolean;
 }
 
-interface SetupStatusResponse {
-  bootstrapInstalled?: boolean
-  alpineReady?: boolean
-  onboardComplete?: boolean
-  alpineRootfsInstalled?: boolean
-  nodeInstalled?: boolean
-  npmInstalled?: boolean
-  openclawInstalled?: boolean
+interface AvailablePlatformsResponse {
+  platforms?: { id: string; name: string; installed: boolean; recommended?: boolean }[];
 }
 
 export function InstallationCard() {
-  const [status, setStatus] = useState<AlpineStatus | null>(null)
-  const [checking, setChecking] = useState(false)
-  const [installing, setInstalling] = useState(false)
+  const [groupStatus, setGroupStatus] = useState<Group3Response | null>(null);
+  const [platforms, setPlatforms] = useState<PlatformInfo[]>([]);
+  const [checking, setChecking] = useState(false);
+  const [installing, setInstalling] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
 
   const check = useCallback(() => {
-    if (!bridge.isAvailable()) return
-    setChecking(true)
+    if (!bridge.isAvailable()) return;
+    setChecking(true);
     try {
-      const raw = bridge.callJson<SetupStatusResponse>('getSetupStatus')
-      if (raw) {
-        setStatus({
-          alpine: raw.alpineRootfsInstalled ?? raw.bootstrapInstalled ?? false,
-          node: raw.nodeInstalled ?? raw.alpineReady ?? false,
-          openclaw: raw.openclawInstalled ?? raw.alpineReady ?? false,
-          onboard: raw.onboardComplete ?? false,
-        })
+      // Get group 3 status
+      const raw = bridge.callJson<Group3Response>('getGroup3Status');
+      if (raw) setGroupStatus(raw);
+
+      // Get available platforms
+      const platformsRaw = bridge.callJson<AvailablePlatformsResponse>('getAvailablePlatforms');
+      if (platformsRaw?.platforms) {
+        setPlatforms(platformsRaw.platforms.map(p => ({
+          id: p.id,
+          name: p.name,
+          installed: p.installed,
+          recommended: p.recommended,
+        })));
+      } else {
+        // Fallback: from group status
+        setPlatforms([
+          { id: 'openclaw', name: 'OpenClaw Core', installed: raw?.isComplete === 'COMPLETED', recommended: true },
+        ]);
       }
     } catch { /* */ }
-    setChecking(false)
-  }, [])
+    setChecking(false);
+  }, []);
 
-  useEffect(() => { check() }, [])
+  useEffect(() => { check(); }, [check]);
 
-  const startInstall = useCallback(() => {
-    if (!bridge.isAvailable()) return
-    setInstalling(true)
-    bridge.call('startSetup')
-    // Poll para detectar cuando termina
-    const id = setInterval(() => {
-      if (!bridge.isAvailable()) {
-        clearInterval(id)
-        setInstalling(false)
-        return
-      }
-      const raw = bridge.callJson<SetupStatusResponse>('getSetupStatus')
-      if (raw) {
-        const alpine = raw.alpineRootfsInstalled ?? raw.bootstrapInstalled ?? false
-        const node = raw.nodeInstalled ?? false
-        const openclaw = raw.openclawInstalled ?? raw.alpineReady ?? false
-        const onboard = raw.onboardComplete ?? false
-        setStatus({ alpine, node, openclaw, onboard })
-        // Completado cuando todos los componentes están instalados
-        if (alpine && node && openclaw) {
-          setInstalling(false)
-          clearInterval(id)
-        }
-      }
-    }, 2000)
-    // Timeout de seguridad (5 min)
-    setTimeout(() => { clearInterval(id); setInstalling(false) }, 300_000)
-  }, [])
+  const installPlatform = useCallback((id: string) => {
+    if (!bridge.isAvailable() || installing) return;
+    setInstalling(id);
+    try {
+      bridge.call('installPlatform', id);
+      setPlatforms(prev => prev.map(p => p.id === id ? { ...p, installed: true } : p));
+    } catch { /* */ }
+    setInstalling(null);
+  }, [installing]);
 
-  if (!bridge.isAvailable()) return null
+  if (!bridge.isAvailable()) return null;
 
-  const steps = [
-    { key: 'alpine' as const,   icon: Package,    label: 'Alpine Linux',    done: status?.alpine },
-    { key: 'node' as const,     icon: Package,    label: 'Node.js',         done: status?.node },
-    { key: 'openclaw' as const, icon: Wrench,     label: 'OpenClaw CLI',    done: status?.openclaw },
-    { key: 'onboard' as const,  icon: CheckSquare, label: 'Onboard',        done: status?.onboard },
-  ]
-
-  const allDone = steps.every(s => s.done)
-  const somePending = !allDone
+  const isComplete = groupStatus?.isComplete === 'COMPLETED';
+  const anyInstalled = platforms.some(p => p.installed);
+  const allInstalled = platforms.length > 0 && platforms.every(p => p.installed);
 
   return (
     <div className="card p-4">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-accent-soft flex items-center justify-center">
-            <Package size={17} className="text-accent" />
+          <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+            isComplete ? 'bg-green-soft' : 'bg-accent-soft'
+          }`}>
+            <Puzzle size={17} className={isComplete ? 'text-green' : 'text-accent'} />
           </div>
           <div>
-            <div className="text-sm font-semibold text-text-primary">Instalación</div>
+            <div className="text-sm font-semibold text-text-primary">Plataformas</div>
             <div className="text-[10px] text-text-muted mt-0.5">
-              {installing
-                ? 'Instalando...'
-                : allDone
-                  ? 'Completada'
-                  : status
-                    ? `${steps.filter(s => s.done).length}/${steps.length}`
-                    : 'Verificando...'}
+              {isComplete
+                ? `${platforms.length} instalada(s)`
+                : anyInstalled
+                  ? `${platforms.filter(p => p.installed).length}/${platforms.length}`
+                  : 'No instaladas'}
             </div>
           </div>
         </div>
-        <button onClick={check}
-          className="p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-glass-bg transition-all">
-          <RefreshCw size={13} className={checking ? 'animate-spin' : ''} />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={() => setExpanded(!expanded)}
+            className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-glass-bg transition-all"
+          >
+            {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+          <button
+            onClick={check}
+            className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-glass-bg transition-all"
+          >
+            <RefreshCw size={13} className={checking ? 'animate-spin' : ''} />
+          </button>
+        </div>
       </div>
 
-      {status ? (
-        <div className="space-y-1.5">
-          {steps.map(step => (
-            <div key={step.key} className="flex items-center gap-2.5 text-xs">
-              <div className={`w-5 h-5 rounded-md flex items-center justify-center ${
-                step.done ? 'bg-green-soft' : 'bg-glass-bg'
-              }`}>
-                {step.done ? (
-                  <CheckSquare size={11} className="text-green" />
-                ) : (
-                  <AlertCircle size={11} className="text-text-dim" />
-                )}
+      {/* Platform list */}
+      {platforms.length > 0 && expanded && (
+        <div className="space-y-1.5 mb-3">
+          {platforms.map(p => (
+            <div key={p.id} className="flex items-center justify-between px-2.5 py-2 rounded-lg bg-glass-bg border border-glass-border">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                  p.installed ? 'bg-green-soft' : 'bg-glass-bg'
+                }`}>
+                  {p.installed
+                    ? <Check size={11} className="text-green" />
+                    : <Puzzle size={11} className="text-text-dim" />
+                  }
+                </div>
+                <div className="min-w-0">
+                  <span className={`text-xs font-medium ${p.installed ? 'text-text-secondary' : 'text-text-muted'}`}>
+                    {p.name}
+                  </span>
+                  {p.recommended && !p.installed && (
+                    <span className="ml-1.5 text-[9px] px-1 py-0.5 rounded-full bg-accent-soft text-accent">
+                      Recomendado
+                    </span>
+                  )}
+                </div>
               </div>
-              <span className={step.done ? 'text-text-secondary' : 'text-text-muted'}>{step.label}</span>
+              {!p.installed && (
+                <button
+                  onClick={() => installPlatform(p.id)}
+                  disabled={installing === p.id}
+                  className="btn btn-primary text-[10px] px-2 py-1"
+                >
+                  <Play size={9} />
+                  Instalar
+                </button>
+              )}
             </div>
           ))}
         </div>
-      ) : (
+      )}
+
+      {/* Status summary */}
+      {platforms.length === 0 ? (
         <div className="flex items-center justify-center py-3">
           <div className="flex items-center gap-2 text-xs text-text-dim">
             <RefreshCw size={12} className="animate-spin" />
-            Verificando estado...
+            Verificando...
           </div>
+        </div>
+      ) : expanded ? null : (
+        <div className="flex flex-wrap gap-1.5">
+          {platforms.map(p => (
+            <span key={p.id} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium ${
+              p.installed
+                ? 'bg-green-soft text-green'
+                : 'bg-glass-bg text-text-muted'
+            }`}>
+              {p.installed ? <Check size={9} /> : <Puzzle size={9} />}
+              {p.name}
+            </span>
+          ))}
         </div>
       )}
 
-      {/* Botón Iniciar instalación */}
-      {somePending && !installing && (
-        <button
-          onClick={startInstall}
-          className="btn btn-primary text-xs w-full mt-3 px-4 py-2"
-        >
-          <Play size={13} />
-          Instalar componentes
-        </button>
-      )}
-      {installing && (
-        <div className="flex items-center justify-center gap-2 mt-3 text-xs text-accent">
-          <RefreshCw size={12} className="animate-spin" />
-          Instalando componentes...
-        </div>
-      )}
-      {allDone && status && (
+      {/* All done state */}
+      {allInstalled && (
         <div className="flex items-center justify-center gap-1.5 mt-3 text-xs text-green">
-          <CheckSquare size={12} />
-          Todos los componentes instalados
+          <Check size={12} />
+          Todas las plataformas instaladas
         </div>
       )}
     </div>
-  )
+  );
 }
