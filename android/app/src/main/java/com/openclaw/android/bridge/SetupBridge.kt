@@ -45,17 +45,29 @@ class SetupBridge(
         val onboardComplete = OpenClawInstaller.isOnboardComplete(activity)
         val freeSpace = activity.filesDir.freeSpace
         val phases = getCompletedPhaseKeys()
+        val installBypassed = OpenClawInstaller.isInstallBypassed(activity)
 
         // Detectar Node.js y npm dentro del rootfs por fases
         val nodeInstalled = phases.contains("nodejs")
         val npmInstalled = phases.contains("npm")
+        val pnpmInstalled = phases.contains("pnpm")
+        val versionsOk = phases.contains("versions")
+
+        // Grupo 1 listo: Alpine + dependencias base (apk_update + sys_deps)
+        val group1Ready = alpineInstalled && phases.contains("apk_update") && phases.contains("sys_deps")
+        // Grupo 2 listo: Node + npm + pnpm + versions (todo G2 done o skipped via marker)
+        val group2Ready = nodeInstalled && npmInstalled && pnpmInstalled && versionsOk
+
+        // bootstrapInstalled refleja G1+G2 (lo que el wizard "base" debe garantizar).
+        // El Grupo 3 (plataformas) es opcional y NO bloquea esta bandera.
+        val bootstrapInstalled = (group1Ready && group2Ready) || installBypassed
 
         return JSONObject().apply {
             // Legacy fields (keep backward compatibility)
-            put("bootstrapInstalled", alpineInstalled && openclawInstalled)
+            put("bootstrapInstalled", bootstrapInstalled)
             put("platformInstalled", if (openclawInstalled) "openclaw" else "")
             put("onboardComplete", onboardComplete)
-            put("alpineReady", openclawInstalled)
+            put("alpineReady", group1Ready && group2Ready)
             put("alpineAvailable", prootPresent)
             put("alpineSizeBytes", 10 * 1024 * 1024L)
             put("alpineSource", if (prootPresent) "proot" else "missing")
@@ -69,6 +81,11 @@ class SetupBridge(
             put("nodeInstalled", nodeInstalled)
             put("npmInstalled", npmInstalled)
             put("openclawInstalled", openclawInstalled)
+            // Banderas explícitas del nuevo flujo modular
+            put("group1Ready", group1Ready)
+            put("group2Ready", group2Ready)
+            put("frameworksReady", group1Ready && group2Ready)
+            put("installBypassed", installBypassed)
         }.toString()
     }
 
@@ -235,6 +252,8 @@ class SetupBridge(
     @JavascriptInterface
     fun startSetup(channel: String) {
         logBridgeCall("startSetup", channel)
+        // El usuario pidió instalar: revertir bypass si estaba activo.
+        runCatching { OpenClawInstaller.setInstallBypassed(activity, false) }
         scope.launch(Dispatchers.IO) {
             OpenClawInstaller.runSetup(
                 activity,
@@ -271,6 +290,7 @@ class SetupBridge(
     @JavascriptInterface
     fun reinstallAlpine(channel: String) {
         logBridgeCall("reinstallAlpine", channel)
+        runCatching { OpenClawInstaller.setInstallBypassed(activity, false) }
         scope.launch(Dispatchers.IO) {
             try {
                 val proot = OpenClawProot(activity)
@@ -331,6 +351,8 @@ class SetupBridge(
             proot.markPhaseSkipped(key)
             emitInstallProgress("PHASE:$key:skip:Saltado por el usuario")
         }
+        // Persistir: en reinicio, App no debe forzar /setup otra vez.
+        runCatching { OpenClawInstaller.setInstallBypassed(activity, true) }
         runCatching { OpenClawInstaller.markOnboardComplete(activity) }
         notifyReact("onInstallBypassed", JSONObject().apply {
             put("success", true)

@@ -71,4 +71,12 @@ export interface SetupStatus {
   nodeInstalled?: boolean;
   npmInstalled?: boolean;
   openclawInstalled?: boolean;
+  /** Grupo 1 (Alpine + dependencias base) completo. */
+  group1Ready?: boolean;
+  /** Grupo 2 (Node + npm + pnpm) completo. */
+  group2Ready?: boolean;
+  /** G1+G2 completos. Alias semántico. */
+  frameworksReady?: boolean;
+  /** El usuario eligió saltar la instalación; persiste entre sesiones. */
+  installBypassed?: boolean;
 }

@@ -121,7 +121,8 @@ class AndroidBridge(
     @JavascriptInterface fun getAvailablePlatforms() = system.getAvailablePlatforms()
     @JavascriptInterface fun getInstalledPlatforms() = system.getInstalledPlatforms()
     @JavascriptInterface fun getActivePlatform() = system.getActivePlatform()
-    @JavascriptInterface fun installPlatform(id: String) = system.installPlatform(id)
+    // installPlatform delega al orquestador real (SetupBridge) — el de SystemBridge era un stub.
+    @JavascriptInterface fun installPlatform(id: String) = setup.installPlatform(id)
     @JavascriptInterface fun uninstallPlatform(id: String) = system.uninstallPlatform(id)
     @JavascriptInterface fun switchPlatform(id: String) = system.switchPlatform(id)
     @JavascriptInterface fun getInstalledTools() = system.getInstalledTools()

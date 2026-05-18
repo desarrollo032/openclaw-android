@@ -4,7 +4,7 @@
  */
 
 import { useState, useCallback, useEffect } from 'react';
-import { bridge } from '../lib/bridge';
+import { bridge, on, off } from '../lib/bridge';
 import type { PlatformInfo } from './types';
 
 const DEFAULT_PLATFORMS: PlatformInfo[] = [
@@ -48,18 +48,39 @@ export function usePlatforms() {
 
   useEffect(() => { refresh(); }, [refresh]);
 
+  // Suscribirse a eventos nativos para reflejar el resultado real.
+  useEffect(() => {
+    if (!bridge.isAvailable()) return;
+    const onComplete = () => {
+      setInstalling(null);
+      setError(null);
+      refresh();
+    };
+    const onErr = (data: unknown) => {
+      const d = data as { error?: string } | undefined;
+      setInstalling(null);
+      setError(d?.error ?? 'Error al instalar plataforma');
+    };
+    const r1 = on('onInstallComplete', onComplete);
+    const r2 = on('onInstallError', onErr);
+    return () => {
+      off('onInstallComplete', r1);
+      off('onInstallError', r2);
+    };
+  }, [refresh]);
+
   const install = useCallback((id: string) => {
     if (!bridge.isAvailable() || installing) return;
     setInstalling(id);
     setError(null);
     try {
+      // El orquestador real corre en una corrutina y emite onInstallComplete/onInstallError
+      // cuando termina. NO marcamos installed=true aquí; esperamos al evento + refresh().
       bridge.call('installPlatform', id);
-      // Optimistic update
-      setPlatforms(prev => prev.map(p => p.id === id ? { ...p, installed: true } : p));
     } catch (e) {
+      setInstalling(null);
       setError(`Error al instalar ${id}: ${(e as Error).message}`);
     }
-    setInstalling(null);
   }, [installing]);
 
   const skipAll = useCallback(() => {

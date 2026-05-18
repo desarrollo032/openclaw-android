@@ -16,6 +16,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.openclaw.android.OpenClawGatewayService
 import com.openclaw.android.OpenClawPreferences
 import com.openclaw.android.deleteRecursivelySafe
+import com.openclaw.android.installer.group3.PlatformRegistry
 import com.openclaw.android.proot.OpenClawProot
 import org.json.JSONArray
 import org.json.JSONObject
@@ -238,33 +239,50 @@ class SystemBridge(
     // ── Platforms & Tools (stubs) ────────────────────────────────────────────
 
     @JavascriptInterface
-    fun getAvailablePlatforms(): String = JSONArray().apply {
-        put(JSONObject().apply {
-            put("id", "openclaw"); put("name", "OpenClaw"); put("icon", "OC")
-            put("desc", "Runtime local de OpenClaw para Android (proot + Alpine)")
-        })
-    }.toString()
+    fun getAvailablePlatforms(): String {
+        val proot = OpenClawProot(activity)
+        val all = PlatformRegistry.getAll()
+        val arr = JSONArray()
+        for (plugin in all) {
+            arr.put(JSONObject().apply {
+                put("id", plugin.id)
+                put("name", plugin.name)
+                put("description", plugin.description)
+                put("recommended", plugin.isRecommended)
+                put("installed", plugin.isInstalled(proot))
+                put("icon", plugin.id.take(2).uppercase())
+            })
+        }
+        // Formato compatible con usePlatforms.refresh ({ platforms: [...] })
+        return JSONObject().apply { put("platforms", arr) }.toString()
+    }
 
     @JavascriptInterface
     fun getInstalledPlatforms(): String {
-        val installed = OpenClawProot(activity).isOpenClawInstalled()
-        return JSONArray().apply {
-            if (installed) put(JSONObject().apply { put("id", "openclaw"); put("name", "OpenClaw") })
+        val proot = OpenClawProot(activity)
+        val arr = JSONArray()
+        for (plugin in PlatformRegistry.getAll()) {
+            if (plugin.isInstalled(proot)) {
+                arr.put(JSONObject().apply {
+                    put("id", plugin.id)
+                    put("name", plugin.name)
+                })
+            }
+        }
+        return arr.toString()
+    }
+
+    @JavascriptInterface
+    fun getActivePlatform(): String {
+        val proot = OpenClawProot(activity)
+        val active = PlatformRegistry.getAll().firstOrNull { it.isInstalled(proot) }
+        return JSONObject().apply {
+            put("id", active?.id ?: "")
+            put("name", active?.name ?: "")
         }.toString()
     }
 
-    @JavascriptInterface
-    fun getActivePlatform(): String = JSONObject().apply {
-        put("id", if (OpenClawProot(activity).isOpenClawInstalled()) "openclaw" else "")
-    }.toString()
-
-    @JavascriptInterface
-    fun installPlatform(id: String) {
-        logBridgeCall("installPlatform", id)
-        notifyReact("install_progress", JSONObject().apply {
-            put("target", id); put("progress", 1); put("message", "Plataforma lista")
-        }.toString())
-    }
+    // installPlatform vive en SetupBridge — aquí no se expone para evitar el stub anterior.
 
     @JavascriptInterface
     fun uninstallPlatform(id: String) {
