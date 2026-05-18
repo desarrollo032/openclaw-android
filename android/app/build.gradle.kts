@@ -22,7 +22,7 @@ val gitVersionCode: Int = versionProps.getProperty("VERSION_CODE", defaultVersio
 val gitVersionName: String = versionProps.getProperty("VERSION_NAME", defaultVersionName)
 
 // ── Web UI build
-val wwwSrcDir = file("${rootProject.projectDir}/www")
+val wwwSrcDir = file("${rootProject.projectDir}/android/www")
 val wwwDistDir = file("${wwwSrcDir}/dist")
 val wwwAssetsDir = file("${projectDir}/src/main/assets/www")
 

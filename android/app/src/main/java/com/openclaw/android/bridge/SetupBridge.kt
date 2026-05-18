@@ -39,8 +39,14 @@ class SetupBridge(
         val prootPresent = proot.isProotPresent()
         val onboardComplete = OpenClawInstaller.isOnboardComplete(activity)
         val freeSpace = activity.filesDir.freeSpace
+        val phases = getCompletedPhaseKeys()
+
+        // Detectar Node.js y npm dentro del rootfs por fases
+        val nodeInstalled = phases.contains("nodejs")
+        val npmInstalled = phases.contains("npm")
 
         return JSONObject().apply {
+            // Legacy fields (keep backward compatibility)
             put("bootstrapInstalled", alpineInstalled && openclawInstalled)
             put("platformInstalled", if (openclawInstalled) "openclaw" else "")
             put("onboardComplete", onboardComplete)
@@ -52,7 +58,22 @@ class SetupBridge(
             put("freeSpaceMB", freeSpace / 1024 / 1024)
             put("requiredSpaceMB", 200)
             put("hasEnoughSpace", freeSpace >= 200 * 1024 * 1024L)
+
+            // New granular fields for InstallationCard
+            put("alpineRootfsInstalled", alpineInstalled)
+            put("nodeInstalled", nodeInstalled)
+            put("npmInstalled", npmInstalled)
+            put("openclawInstalled", openclawInstalled)
         }.toString()
+    }
+
+    /**
+     * Obtiene las claves de fases completadas desde el phase tracker.
+     * InstallPhaseTracker.getCompletedPhases() ya incluye detección
+     * por markers y por presencia de binarios.
+     */
+    private fun getCompletedPhaseKeys(): Set<String> {
+        return OpenClawProot(activity).getCompletedPhases()
     }
 
     @JavascriptInterface

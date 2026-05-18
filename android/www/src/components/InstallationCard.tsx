@@ -9,6 +9,16 @@ interface AlpineStatus {
   onboard: boolean      // onboard completed
 }
 
+interface SetupStatusResponse {
+  bootstrapInstalled?: boolean
+  alpineReady?: boolean
+  onboardComplete?: boolean
+  alpineRootfsInstalled?: boolean
+  nodeInstalled?: boolean
+  npmInstalled?: boolean
+  openclawInstalled?: boolean
+}
+
 export function InstallationCard() {
   const [status, setStatus] = useState<AlpineStatus | null>(null)
   const [checking, setChecking] = useState(false)
@@ -18,12 +28,12 @@ export function InstallationCard() {
     if (!bridge.isAvailable()) return
     setChecking(true)
     try {
-      const raw = bridge.callJson<{ bootstrapInstalled?: boolean; alpineReady?: boolean; onboardComplete?: boolean }>('getSetupStatus')
+      const raw = bridge.callJson<SetupStatusResponse>('getSetupStatus')
       if (raw) {
         setStatus({
-          alpine: raw.bootstrapInstalled ?? false,
-          node: raw.alpineReady ?? false,
-          openclaw: raw.alpineReady ?? false,
+          alpine: raw.alpineRootfsInstalled ?? raw.bootstrapInstalled ?? false,
+          node: raw.nodeInstalled ?? raw.alpineReady ?? false,
+          openclaw: raw.openclawInstalled ?? raw.alpineReady ?? false,
           onboard: raw.onboardComplete ?? false,
         })
       }
@@ -39,15 +49,20 @@ export function InstallationCard() {
     bridge.call('startSetup')
     // Poll para detectar cuando termina
     const id = setInterval(() => {
-      const raw = bridge.callJson<{ bootstrapInstalled?: boolean; alpineReady?: boolean }>('getSetupStatus')
+      if (!bridge.isAvailable()) {
+        clearInterval(id)
+        setInstalling(false)
+        return
+      }
+      const raw = bridge.callJson<SetupStatusResponse>('getSetupStatus')
       if (raw) {
-        setStatus({
-          alpine: raw.bootstrapInstalled ?? false,
-          node: raw.alpineReady ?? false,
-          openclaw: raw.alpineReady ?? false,
-          onboard: false,
-        })
-        if (raw.bootstrapInstalled && raw.alpineReady) {
+        const alpine = raw.alpineRootfsInstalled ?? raw.bootstrapInstalled ?? false
+        const node = raw.nodeInstalled ?? false
+        const openclaw = raw.openclawInstalled ?? raw.alpineReady ?? false
+        const onboard = raw.onboardComplete ?? false
+        setStatus({ alpine, node, openclaw, onboard })
+        // Completado cuando todos los componentes están instalados
+        if (alpine && node && openclaw) {
           setInstalling(false)
           clearInterval(id)
         }

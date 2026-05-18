@@ -5,7 +5,7 @@ package com.openclaw.android.proot
  *
  * The generated script runs inside the Alpine rootfs through proot. It keeps
  * all runtime assets inside Alpine, installs Node.js manually under
- * /usr/local, skips pnpm entirely, and installs OpenClaw with npm.
+ * /usr/local, installs pnpm via npm, and installs OpenClaw with pnpm.
  */
 object InstallScript {
 
