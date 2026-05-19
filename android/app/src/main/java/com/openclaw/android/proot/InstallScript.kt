@@ -219,10 +219,21 @@ object InstallScript {
 
             write_node_wrappers() {
                 rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/bin/node
-                ln -sfn /usr/local/node/bin/node /usr/local/bin/node || return 1
+                # Determine node location (manual install or apk)
+                if [ -x /usr/local/node/bin/node ]; then
+                    ln -sfn /usr/local/node/bin/node /usr/local/bin/node || return 1
+                elif command -v node >/dev/null 2>&1; then
+                    mkdir -p /usr/local/bin
+                    ln -sfn "@@(command -v node)" /usr/local/bin/node || return 1
+                else
+                    return 1
+                fi
                 ln -sfn /usr/local/bin/node /usr/bin/node || return 1
 
-                if [ -f /usr/local/node/lib/node_modules/npm/bin/npm-cli.js ]; then
+                # npm: use system npm if available (apk), otherwise create wrapper for manual install
+                if command -v npm >/dev/null 2>&1 && ! [ -f /usr/local/bin/npm ]; then
+                    ln -sfn "@@(command -v npm)" /usr/local/bin/npm 2>/dev/null || true
+                elif [ -f /usr/local/node/lib/node_modules/npm/bin/npm-cli.js ] && ! command -v npm >/dev/null 2>&1; then
                     fix_node_shebang /usr/local/node/lib/node_modules/npm/bin/npm-cli.js
                     cat > /usr/local/bin/npm << 'NPMWRAP'
             #!/bin/sh
@@ -501,37 +512,58 @@ object InstallScript {
             write_cwd_fix
             write_node_env
 
-            # Phase 5: manual Node.js from nodejs.org under /usr/local.
-            if phase_done nodejs && manual_node_ready; then
-                phase_skip nodejs "Node.js manual ya instalado (@@(/usr/local/bin/node --version 2>/dev/null))"
+            # Phase 5: Install Node.js compatible with Alpine/proot.
+            # Alpine uses musl libc, NOT glibc. Official Node.js builds (linux-arm64)
+            # are glibc-linked and will NOT run. Strategy:
+            #   1) Native Alpine apk package (musl-compiled, guaranteed compatible)
+            #   2) Manual musl build from unofficial-builds.nodejs.org (fallback)
+            if phase_done nodejs && /usr/local/bin/node --version >/dev/null 2>&1; then
+                phase_skip nodejs "Node.js ya instalado (@@(/usr/local/bin/node --version 2>/dev/null))"
             else
-                phase_start nodejs "Instalando Node.js manual dentro de Alpine/proot"
-                official_dist="node-v@@{NODE_VERSION}-linux-arm64"
-                official_base="https://nodejs.org/dist/v@@{NODE_VERSION}"
-                official_prefix="/usr/local/@@official_dist"
-                if ! install_node_candidate "@@official_dist" "@@official_base" "@@official_prefix" "nodejs.org"; then
-                    phase_step nodejs "Node oficial no arranco en Alpine/proot; intentando build musl compatible"
+                phase_start nodejs "Instalando Node.js compatible con Alpine/proot"
+
+                # METHOD 1: Native Alpine apk package (musl-compiled, guaranteed compatible)
+                phase_step nodejs "Instalando Node.js vía apk (compatible Alpine)"
+                run_log apk add --no-progress nodejs npm
+                # Create symlinks for consistency with manual install paths
+                mkdir -p /usr/local/bin
+                if command -v node >/dev/null 2>&1; then
+                    ln -sfn "@@(command -v node)" /usr/local/bin/node 2>/dev/null || true
+                    ln -sfn /usr/local/bin/node /usr/bin/node 2>/dev/null || true
+                fi
+                if command -v npm >/dev/null 2>&1; then
+                    ln -sfn "@@(command -v npm)" /usr/local/bin/npm 2>/dev/null || true
+                fi
+
+                # METHOD 2: Manual musl build from unofficial-builds (fallback)
+                if ! /usr/local/bin/node --version >/dev/null 2>&1; then
+                    phase_step nodejs "apk falló; descargando Node.js musl manual"
                     musl_dist="node-v@@{NODE_VERSION}-linux-arm64-musl"
                     musl_base="https://unofficial-builds.nodejs.org/download/release/v@@{NODE_VERSION}"
                     musl_prefix="/usr/local/@@musl_dist"
-                    install_node_candidate "@@musl_dist" "@@musl_base" "@@musl_prefix" "musl fallback" || {
-                        phase_err nodejs "No se pudo instalar Node.js manual"
+                    install_node_candidate "@@musl_dist" "@@musl_base" "@@musl_prefix" "musl" || {
+                        phase_err nodejs "No se pudo instalar Node.js en Alpine/proot"
                         exit 1
                     }
                 fi
+
                 node_ver="@@(/usr/local/bin/node --version 2>/dev/null || echo "?")"
-                phase_ok nodejs "Node.js @@node_ver instalado en /usr/local"
+                phase_ok nodejs "Node.js @@node_ver instalado"
             fi
 
-            # Phase 6: npm bundled with manual Node.js.
+            # Phase 6: npm (comes bundled with apk or manual Node.js).
             if phase_done npm && /usr/local/bin/npm --version >/dev/null 2>&1; then
-                phase_skip npm "npm ya instalado (@@(/usr/local/bin/npm --version 2>/dev/null))"
+                phase_skip npm "npm ya disponible (@@(/usr/local/bin/npm --version 2>/dev/null))"
             else
-                phase_start npm "Verificando npm incluido con Node.js manual"
-                write_node_wrappers || { phase_err npm "No se pudieron crear wrappers npm"; exit 1; }
+                phase_start npm "Verificando npm"
+                # Ensure /usr/local/bin/npm exists (apk installs to /usr/bin/npm)
+                if command -v npm >/dev/null 2>&1 && ! [ -x /usr/local/bin/npm ]; then
+                    ln -sfn "@@(command -v npm)" /usr/local/bin/npm 2>/dev/null || true
+                fi
+                write_node_wrappers || true
                 npm_ver="@@(/usr/local/bin/npm --version 2>/dev/null || echo "?")"
                 [ "@@npm_ver" != "?" ] || { phase_err npm "npm no responde"; exit 1; }
-                phase_ok npm "npm @@npm_ver instalado"
+                phase_ok npm "npm @@npm_ver listo"
             fi
 
             # Phase 7: Install pnpm.

@@ -23,12 +23,20 @@ class InstallScriptTest {
     }
 
     @Test
-    fun `installer uses manual node inside alpine proot`() {
+    fun `installer uses alpine-compatible node via apk or musl inside proot`() {
         val script = InstallScript.generate()
 
-        script.shouldContain("nodejs.org/dist")
-        script.shouldContain("node-v${'$'}{NODE_VERSION}-linux-arm64")
-        script.shouldContain("/usr/local/node")
+        // Primary method: apk (native Alpine, musl-compiled)
+        script.shouldContain("apk add --no-progress nodejs npm")
+        script.shouldContain("command -v node")
+
+        // Fallback: manual musl build (NOT glibc — Alpine uses musl)
+        script.shouldContain("unofficial-builds.nodejs.org")
+        script.shouldContain("linux-arm64-musl")
+        // Should NOT try glibc build first (waste of time on Alpine)
+        script.shouldNotContain("nodejs.org/dist")
+
+        // Always needed for proot compatibility
         script.shouldContain("proot-cwd-fix.cjs")
         script.shouldContain("NODE_OPTIONS")
     }
