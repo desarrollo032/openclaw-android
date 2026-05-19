@@ -25,7 +25,7 @@ class AlpineDownloader(
         const val TAG = "AlpineDownloader"
 
         /** Version exacta del minirootfs Alpine aarch64 usado por instalaciones nuevas. */
-        const val ALPINE_VERSION = "3.23.4"
+        const val ALPINE_VERSION = "3.22.4"
 
         /** Rama estable de APK derivada de [ALPINE_VERSION], por ejemplo v3.23. */
         val ALPINE_BRANCH: String = "v" + ALPINE_VERSION.substringBeforeLast('.')

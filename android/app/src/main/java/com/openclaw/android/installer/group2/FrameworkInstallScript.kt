@@ -3,11 +3,12 @@ package com.openclaw.android.installer.group2
 /**
  * FrameworkInstallScript — Script del Grupo 2: Frameworks y librerías.
  *
- * Fases: nodejs, npm, pnpm, pnpm_env, versions
+ * Fases: nodejs, npm, pnpm
  *
- * Instala Node.js y npm desde los repos Alpine, instala pnpm, configura wrappers
- * y verifica versiones. Asume que el Grupo 1 (BaseInstallScript) ya ejecutó
- * write_cwd_fix y write_node_env.
+ * Instala Node.js y npm desde los repos Alpine (apk add nodejs npm),
+ * instala pnpm via npm y verifica las versiones.
+ * Asume que el Grupo 1 (BaseInstallScript) ya ejecutó write_cwd_fix
+ * y write_node_env (/etc/profile.d/openclaw-node.sh).
  *
  * Se ejecuta DENTRO del rootfs Alpine vía proot, DESPUÉS del Grupo 1.
  */
@@ -30,309 +31,36 @@ object FrameworkInstallScript {
             phase_err()   { echo "PHASE:@@1:error:@@2"; echo "FALLO:@@1 @@2"; }
             phase_done()  { [ -f "@@MARKER_DIR/@@1.done" ]; }
 
-            run_log() {
-                tmp="/root/tmp/openclaw-run-@@@@.log"
-                "@@@" > "@@tmp" 2>&1
-                code="@@?"
-                cat "@@tmp" 2>/dev/null || true
-                cat "@@tmp" >> "@@LOG_FILE" 2>/dev/null || true
-                rm -f "@@tmp"
-                return "@@code"
-            }
-
             . /etc/profile.d/openclaw-node.sh 2>/dev/null || true
 
-            # ── Node.js helpers ────────────────────────────────────────────────
-
-            download_file() {
-                url="@@1"
-                out="@@2"
-                rm -f "@@out"
-                if command -v curl >/dev/null 2>&1; then
-                    run_log curl -4 -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 600 "@@url" -o "@@out" && return 0
-                    run_log curl -4 -fkL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 600 "@@url" -o "@@out" && return 0
-                fi
-                if command -v wget >/dev/null 2>&1; then
-                    run_log wget -4 -O "@@out" "@@url" >/dev/null 2>&1 || run_log wget -O "@@out" "@@url" && return 0
-                    run_log wget -4 --no-check-certificate -O "@@out" "@@url" >/dev/null 2>&1 || run_log wget --no-check-certificate -O "@@out" "@@url" && return 0
-                fi
-                return 1
-            }
-
-            verify_sha() {
-                sums="@@1"
-                file="@@2"
-                name="@@3"
-                expected="@@(grep -F " @@name" "@@sums" 2>/dev/null | awk '{print @@1}' | head -n 1)"
-                actual="@@(sha256sum "@@file" 2>/dev/null | awk '{print @@1}')"
-                [ -n "@@expected" ] && [ "@@expected" = "@@actual" ]
-            }
-
-            xz_works() {
-                command -v xz >/dev/null 2>&1 || return 1
-                echo "" | xz -z -c >/dev/null 2>&1 || return 1
-                return 0
-            }
-
-            fix_node_shebang() {
-                f="@@1"
-                [ -e "@@f" ] || return 0
-                real="@@(readlink -f "@@f" 2>/dev/null || echo "@@f")"
-                [ -f "@@real" ] || return 0
-                first="@@(head -n 1 "@@real" 2>/dev/null)"
-                case "@@first" in
-                    "#!/usr/bin/env node"*|"#!/usr/bin/env -S node"*)
-                        sed -i '1s|^#!.*env .*node.*|#!/usr/local/bin/node|' "@@real" 2>/dev/null || true
-                        ;;
-                esac
-            }
-
-            find_real_node() {
-                for candidate in /usr/local/node/bin/node /usr/bin/node /bin/node; do
-                    if [ -x "@@candidate" ] && [ "@@candidate" != "/usr/local/bin/node" ]; then
-                        echo "@@candidate"
-                        return 0
-                    fi
-                done
-                candidate="@@(PATH="/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin" command -v node 2>/dev/null || true)"
-                if [ -n "@@candidate" ] && [ -x "@@candidate" ] && [ "@@candidate" != "/usr/local/bin/node" ]; then
-                    echo "@@candidate"
-                    return 0
-                fi
-                return 1
-            }
-
-            install_node_with_apk() {
-                if apk info -e nodejs >/dev/null 2>&1 && apk info -e npm >/dev/null 2>&1; then
-                    return 0
-                fi
-                run_log apk add --no-progress --no-cache nodejs npm
-                code="@@?"
-                if apk info -e nodejs >/dev/null 2>&1 && apk info -e npm >/dev/null 2>&1; then
-                    return 0
-                fi
-                if [ "@@code" -ne 0 ]; then
-                    run_log apk add --no-progress nodejs npm
-                fi
-                apk info -e nodejs >/dev/null 2>&1 && apk info -e npm >/dev/null 2>&1
-            }
-
-            # Crea un wrapper shell para node que establece PWD antes de
-            # ejecutar el binario real. Esto permite que el wrappedCwd nativo
-            # de Node.js v22 (que usa @@PWD como fallback ante ENOSYS) funcione
-            # correctamente dentro de proot donde getcwd() falla con ENOSYS.
-            write_node_wrapper_script() {
-                real_node="@@1"
-                mkdir -p /usr/local/bin
-                cat > /usr/local/bin/node << 'NODEWRAP'
-            #!/bin/sh
-            # node wrapper for proot - ensures PWD is set for wrappedCwd fallback
-            export PWD="@@{PWD:-/root}"
-            exec "REAL_NODE_PLACEHOLDER" "$@"
-            NODEWRAP
-                sed -i "s|REAL_NODE_PLACEHOLDER|@@real_node|" /usr/local/bin/node
-                chmod +x /usr/local/bin/node
-            }
-
-            write_node_wrappers() {
-                rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
-                real_node="@@(find_real_node)" || return 1
-                write_node_wrapper_script "@@real_node" || return 1
-
-                # npm: use system npm if available (apk), otherwise create wrapper
-                if [ -x /usr/bin/npm ]; then
-                    ln -sfn /usr/bin/npm /usr/local/bin/npm 2>/dev/null || true
-                elif [ -f /usr/local/node/lib/node_modules/npm/bin/npm-cli.js ]; then
-                    fix_node_shebang /usr/local/node/lib/node_modules/npm/bin/npm-cli.js
-                    cat > /usr/local/bin/npm << 'NPMWRAP'
-            #!/bin/sh
-            export PWD="@@{PWD:-@@MARKER_DIR}"
-            export NPM_CONFIG_PREFIX="@@{NPM_CONFIG_PREFIX:-/usr/local}"
-            export npm_config_prefix="@@{npm_config_prefix:-/usr/local}"
-            export npm_config_cache="@@{npm_config_cache:-/root/tmp/npm-cache}"
-            exec /usr/local/bin/node /usr/local/node/lib/node_modules/npm/bin/npm-cli.js "@@@"
-            NPMWRAP
-                    chmod +x /usr/local/bin/npm
-                fi
-
-                if [ -x /usr/bin/npx ]; then
-                    ln -sfn /usr/bin/npx /usr/local/bin/npx 2>/dev/null || true
-                elif [ -f /usr/local/node/lib/node_modules/npm/bin/npx-cli.js ]; then
-                    fix_node_shebang /usr/local/node/lib/node_modules/npm/bin/npx-cli.js
-                    cat > /usr/local/bin/npx << 'NPXWRAP'
-            #!/bin/sh
-            export PWD="@@{PWD:-@@MARKER_DIR}"
-            exec /usr/local/bin/node /usr/local/node/lib/node_modules/npm/bin/npx-cli.js "@@@"
-            NPXWRAP
-                    chmod +x /usr/local/bin/npx
-                fi
-
-                if [ -x /usr/bin/corepack ]; then
-                    ln -sfn /usr/bin/corepack /usr/local/bin/corepack
-                elif [ -f /usr/local/node/bin/corepack ]; then
-                    ln -sfn /usr/local/node/bin/corepack /usr/local/bin/corepack
-                    fix_node_shebang /usr/local/bin/corepack
-                fi
-
-                if [ -f /usr/local/lib/node_modules/pnpm/bin/pnpm.cjs ]; then
-                    fix_node_shebang /usr/local/lib/node_modules/pnpm/bin/pnpm.cjs
-                    cat > /usr/local/bin/pnpm << 'PNPMWRAP'
-            #!/bin/sh
-            export PWD="@@{PWD:-@@MARKER_DIR}"
-            exec /usr/local/bin/node /usr/local/lib/node_modules/pnpm/bin/pnpm.cjs "@@@"
-            PNPMWRAP
-                    chmod +x /usr/local/bin/pnpm
-                fi
-
-                if [ -f /usr/local/lib/node_modules/pnpm/bin/pnpx.cjs ]; then
-                    fix_node_shebang /usr/local/lib/node_modules/pnpm/bin/pnpx.cjs
-                    cat > /usr/local/bin/pnpx << 'PNPXWRAP'
-            #!/bin/sh
-            export PWD="@@{PWD:-@@MARKER_DIR}"
-            exec /usr/local/bin/node /usr/local/lib/node_modules/pnpm/bin/pnpx.cjs "@@@"
-            PNPXWRAP
-                    chmod +x /usr/local/bin/pnpx
-                fi
-                return 0
-            }
-
-            test_node_runtime() {
-                export PWD="@@{PWD:-@@MARKER_DIR}"
-                # Sin --require en NODE_OPTIONS durante el bootstrap; el wrapper
-                # exporta PWD antes de ejecutar el binario real.
-                /usr/local/bin/node --version >/dev/null 2>&1 || return 1
-                /usr/local/bin/node -e "process.stdout.write(process.cwd())" >/dev/null 2>&1 || return 1
-                /usr/local/bin/npm --version >/dev/null 2>&1 || return 1
-                return 0
-            }
-
-            install_node_candidate() {
-                dist="@@1"
-                base="@@2"
-                prefix="@@3"
-                label="@@4"
-                sums="/root/tmp/SHASUMS256-@@{dist}.txt"
-                phase_step nodejs "Descargando candidato Node.js ARM64 (@@label)"
-                download_file "@@base/SHASUMS256.txt" "@@sums" || return 1
-                tarball=""
-                if download_file "@@base/@@{dist}.tar.gz" "/root/tmp/@@{dist}.tar.gz"; then
-                    tarball="/root/tmp/@@{dist}.tar.gz"
-                elif xz_works && download_file "@@base/@@{dist}.tar.xz" "/root/tmp/@@{dist}.tar.xz"; then
-                    tarball="/root/tmp/@@{dist}.tar.xz"
-                else
-                    phase_step nodejs "No se pudo descargar Node.js (@@label)"
-                    return 1
-                fi
-                verify_sha "@@sums" "@@tarball" "@@{dist}.tar.@@{tarball##*.}" || {
-                    phase_step nodejs "Checksum invalido para @@tarball"
-                    return 1
-                }
-                rm -rf "@@prefix.tmp" "@@prefix"
-                mkdir -p "@@prefix.tmp" || return 1
-                case "@@tarball" in
-                  *.tar.xz)
-                    if xz_works; then
-                      xz -dc "@@tarball" | tar -x -C "@@prefix.tmp" --strip-components=1 >> "@@LOG_FILE" 2>&1 || {
-                        phase_step nodejs "Fallo xz|tar; reintentando con tar -xJf"
-                        tar -xJf "@@tarball" -C "@@prefix.tmp" --strip-components=1 >> "@@LOG_FILE" 2>&1 || return 1
-                      }
-                    else
-                      tar -xJf "@@tarball" -C "@@prefix.tmp" --strip-components=1 >> "@@LOG_FILE" 2>&1 || return 1
-                    fi
-                    ;;
-                  *.tar.gz)
-                    # busybox tar -xzf intenta fork+exec de gzip, lo cual proot
-                    # bloquea con ENOSYS. Usamos zcat (applet busybox interno).
-                    busybox zcat "@@tarball" | tar -x -C "@@prefix.tmp" --strip-components=1 >> "@@LOG_FILE" 2>&1 || {
-                      # Fallback: descompresión directa con busybox gzip -dc
-                      busybox gzip -dc "@@tarball" 2>/dev/null | tar -x -C "@@prefix.tmp" --strip-components=1 >> "@@LOG_FILE" 2>&1 || return 1
-                    }
-                    ;;
-                esac
-                mv "@@prefix.tmp" "@@prefix" || return 1
-                ln -sfn "@@prefix" "@@NODE_LINK" || return 1
-                write_node_wrappers || return 1
-                test_node_runtime
-            }
-
-            # ── PHASE 5: Node.js desde Alpine apk ─────────────────────────────
-            if phase_done nodejs && /usr/local/bin/node --version >/dev/null 2>&1; then
-                phase_skip nodejs "Node.js ya instalado (@@(/usr/local/bin/node --version 2>/dev/null))"
+            # ── PHASE: nodejs + npm ────────────────────────────────────────────
+            if phase_done nodejs && phase_done npm; then
+                phase_skip nodejs "Node.js ya instalado (@@(node --version 2>/dev/null || echo '?'))"
+                phase_skip npm    "npm ya instalado"
             else
                 phase_start nodejs "Instalando Node.js y npm desde Alpine apk"
-                install_node_with_apk || {
-                    phase_err nodejs "No se pudo instalar Node.js y npm desde apk"
-                    exit 1
-                }
-                write_node_wrappers || { phase_err nodejs "No se pudieron configurar wrappers de Node.js"; exit 1; }
-                test_node_runtime || { phase_err nodejs "Node.js instalado no responde"; exit 1; }
+                . /etc/profile.d/openclaw-node.sh 2>/dev/null || true
 
-                node_ver="@@(/usr/local/bin/node --version 2>/dev/null || echo "?")"
-                phase_ok nodejs "Node.js @@node_ver instalado"
-            fi
-
-            # ── PHASE 6: npm (bundled with apk or manual Node.js) ───────────────
-            if phase_done npm && /usr/local/bin/npm --version >/dev/null 2>&1; then
-                phase_skip npm "npm ya disponible (@@(/usr/local/bin/npm --version 2>/dev/null))"
-            else
-                phase_start npm "Verificando npm"
-                # Ensure /usr/local/bin/npm exists (apk installs to /usr/bin/npm)
-                if command -v npm >/dev/null 2>&1 && ! [ -x /usr/local/bin/npm ]; then
-                    ln -sfn "@@(command -v npm)" /usr/local/bin/npm 2>/dev/null || true
-                fi
-                write_node_wrappers || true
-                npm_ver="@@(/usr/local/bin/npm --version 2>/dev/null || echo "?")"
-                [ "@@npm_ver" != "?" ] || { phase_err npm "npm no responde"; exit 1; }
-                phase_ok npm "npm @@npm_ver listo"
-            fi
-
-            # ── PHASE 7: pnpm ──────────────────────────────────────────────────
-            if phase_done pnpm && /usr/local/bin/pnpm --version >/dev/null 2>&1; then
-                phase_skip pnpm "pnpm ya instalado (@@(/usr/local/bin/pnpm --version 2>/dev/null))"
-            else
-                phase_start pnpm "Instalando pnpm"
-                cd "@@MARKER_DIR"
-                run_log /usr/local/bin/npm install -g pnpm@latest-11 --no-audit --no-fund
-                write_node_wrappers || true
-                if /usr/local/bin/pnpm --version >/dev/null 2>&1; then
-                    pnpm_ver="@@(/usr/local/bin/pnpm --version 2>/dev/null)"
-                    phase_ok pnpm "pnpm @@pnpm_ver instalado"
+                if apk add --no-cache nodejs npm; then
+                    node --version >/dev/null 2>&1 || { phase_err nodejs "node no responde tras apk"; exit 1; }
+                    npm  --version >/dev/null 2>&1 || { phase_err npm   "npm no responde tras apk";  exit 1; }
+                    phase_ok nodejs "Node.js @@(node --version) instalado vía apk"
+                    phase_ok npm    "npm @@(npm --version) instalado vía apk"
                 else
-                    phase_err pnpm "No se pudo instalar pnpm"
+                    phase_err nodejs "apk add nodejs npm falló"
                     exit 1
                 fi
             fi
 
-            # ── PHASE 8: pnpm environment ──────────────────────────────────────
-            if phase_done pnpm_env; then
-                phase_skip pnpm_env "Entorno pnpm ya configurado"
+            # ── PHASE: pnpm ────────────────────────────────────────────────────
+            if phase_done pnpm; then
+                phase_skip pnpm "pnpm ya instalado"
             else
-                phase_start pnpm_env "Configurando entorno pnpm"
-                export PNPM_HOME="/usr/local/share/pnpm"
-                mkdir -p "@@PNPM_HOME"
-                export PATH="@@PNPM_HOME:@@PATH"
-                cat > /etc/profile.d/openclaw-pnpm.sh << 'PNPMEOF'
-            export PNPM_HOME="/usr/local/share/pnpm"
-            export PATH="@@{PNPM_HOME}:@@{PATH}"
-            PNPMEOF
-                touch /root/.profile /root/.bashrc
-                if ! grep -q "openclaw-pnpm.sh" /root/.profile 2>/dev/null; then
-                    echo ". /etc/profile.d/openclaw-pnpm.sh" >> /root/.profile
-                fi
-                if ! grep -q "openclaw-pnpm.sh" /root/.bashrc 2>/dev/null; then
-                    echo ". /etc/profile.d/openclaw-pnpm.sh" >> /root/.bashrc
-                fi
-                phase_ok pnpm_env "Entorno pnpm configurado"
+                phase_start pnpm "Instalando pnpm@latest-11"
+                npm install -g pnpm@latest-11 --no-audit --no-fund --no-update-notifier
+                pnpm --version >/dev/null 2>&1 || { phase_err pnpm "pnpm no responde"; exit 1; }
+                phase_ok pnpm "pnpm @@(pnpm --version) instalado"
             fi
-
-            # ── PHASE 9: Versions ──────────────────────────────────────────────
-            phase_start versions "Verificando versiones instaladas"
-            node_v="@@(/usr/local/bin/node --version 2>/dev/null || echo "?")"
-            npm_v="@@(/usr/local/bin/npm --version 2>/dev/null || echo "?")"
-            pnpm_v="@@(/usr/local/bin/pnpm --version 2>/dev/null || echo "?")"
-            phase_step versions "node @@node_v / npm @@npm_v / pnpm @@pnpm_v"
-            [ "@@node_v" != "?" ] && [ "@@npm_v" != "?" ] && [ "@@pnpm_v" != "?" ] || { phase_err versions "Versiones invalidas"; exit 1; }
-            phase_ok versions "Versiones: node @@node_v / npm @@npm_v / pnpm @@pnpm_v"
 
             echo "GROUP2_DONE"
         """.trimIndent().replace("@@", "$")
