@@ -16,7 +16,7 @@ import com.openclaw.android.proot.InstallScript
  */
 object BaseInstallScript {
 
-    private const val NODE_VERSION = "22.22.0"
+    private const val NODE_VERSION = "22.22.2"
 
     private fun apkVersionBranch(alpineVersion: String): String =
         "v" + alpineVersion.substringBeforeLast('.')

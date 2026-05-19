@@ -1,59 +1,72 @@
-# OpenClaw Android
+<p align="center">
+  <img src="docs/images/openclaw.svg" alt="OpenClaw Logo" width="120" />
+</p>
 
-OpenClaw Android es una app Android nativa que ejecuta OpenClaw dentro de un entorno Alpine Linux aislado con proot. La interfaz principal es un frontend React empacado en un WebView y conectado a Kotlin mediante `window.OpenClaw`.
+<h1 align="center">OpenClaw Android</h1>
+
+<p align="center">
+  <em>Ejecuta OpenClaw en Android con Alpine Linux aislado y frontend React</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/openclaw_android.png" alt="OpenClaw Android" width="600" />
+</p>
+
+<p align="center">
+  <a href="#estado-actual">Estado</a> &bull;
+  <a href="#build-local">Build</a> &bull;
+  <a href="#documentaci%C3%B3n">Docs</a> &bull;
+  <a href="CONTRIBUTING.md">Contribuir</a>
+</p>
+
+---
+
+## Qu&eacute; es
+
+App Android nativa que ejecuta **OpenClaw** dentro de un entorno **Alpine Linux** aislado con `proot`. La interfaz es un frontend **React** empaquetado en un WebView y conectado a Kotlin mediante `window.OpenClaw`.
+
+<p align="center">
+  <img src="docs/images/openclaw_android_alpineLinux.png" alt="Alpine Linux" width="500" />
+</p>
 
 ## Estado actual
 
-- App Android `com.openclaw.android` con `minSdk 31`, `targetSdk 35` y ABI `arm64-v8a`.
-- Instalación modular en tres grupos: base Alpine, frameworks Node/pnpm y plataformas.
-- Frontend React 19 + Vite 7 + Tailwind CSS 4 en `android/www`.
-- Terminal PTY nativa basada en AARs de Termux, con hasta cuatro sesiones.
-- Gateway en foreground service con health-check, reinicio supervisado y token local.
-- Tests unitarios Kotlin, tests React/Vitest y workflows de GitHub Actions.
+- App `com.openclaw.android` &mdash; `minSdk 31`, `targetSdk 35`, ABI `arm64-v8a`
+- Instalaci&oacute;n modular: base Alpine, frameworks Node/pnpm y plataformas
+- Frontend **React 19** + **Vite 7** + **Tailwind CSS 4** en `android/www`
+- Terminal **PTY** nativa basada en AARs de Termux, hasta cuatro sesiones
+- Gateway en foreground service con health-check, reinicio supervisado y token local
+- Tests unitarios Kotlin, tests React/Vitest y workflows de GitHub Actions
 
 ## Estructura
 
-```text
+```
 .
-├── .github/workflows/        # CI: build Android, calidad, release
-├── docs/                     # Documentación general del repositorio
+├── .github/workflows/        CI: build, calidad, release
+├── docs/                     Documentaci&oacute;n general
 ├── android/
-│   ├── app/                  # Módulo Android/Kotlin
-│   ├── docs/                 # Documentación interna del módulo Android
-│   ├── gradle/               # Gradle wrapper y configuración
-│   ├── www/                  # UI React/Vite que se copia a assets/www
-│   ├── gradlew(.bat)         # Wrapper principal para builds locales
-│   └── verify_alignment.ps1  # Verificación de alineación 16 KB
+│   ├── app/                  M&oacute;dulo Android/Kotlin
+│   ├── docs/                 Documentaci&oacute;n del m&oacute;dulo
+│   ├── gradle/               Wrapper y configuraci&oacute;n
+│   ├── www/                  UI React/Vite → assets/www
+│   └── gradlew(.bat)         Wrapper para builds locales
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
-├── GUIA_VERSIONADO.md
-├── SECURITY.md
-└── settings.gradle.kts       # Conveniencia para abrir el módulo desde la raíz
+└── SECURITY.md
 ```
 
-## Requisitos
-
-- Android Studio con SDK 35.
-- JDK 17 o superior. En CI se usa Java 21; localmente Android Studio JBR funciona.
-- Node.js 22 para construir `android/www`.
-- Windows PowerShell o una shell POSIX para ejecutar los wrappers.
-- Dispositivo o emulador Android 12+ (`arm64-v8a`) para pruebas manuales.
-
 ## Build local
-
-Desde la raíz del repositorio:
 
 ```powershell
 cd android
 npm --prefix www ci
 .\gradlew.bat :app:buildWebUI
-.\gradlew.bat :app:compileDebugKotlin
 .\gradlew.bat :app:assembleDebug
 ```
 
-El task `:app:buildWebUI` ejecuta `npm run build` en `android/www` y `copyWebUIAssets` copia `dist/` a `android/app/src/main/assets/www`.
+> El task `:app:buildWebUI` construye `android/www` y copia `dist/` a `assets/www`.
 
-## Verificación rápida
+## Verificaci&oacute;n r&aacute;pida
 
 ```powershell
 cd android
@@ -61,26 +74,18 @@ cd android
 npm --prefix www test -- --run
 ```
 
-Para lint de Markdown desde la raíz:
+## Documentaci&oacute;n
 
-```powershell
-npx --yes markdownlint-cli2 '.github/**/*.md' 'docs/**/*.md' '!node_modules' '!android/www/node_modules' '!android/www/dist' '!android/app/build'
-```
-
-## Documentación
-
-- [Documentación técnica](docs/DOCUMENTACION_TECNICA.md)
-- [Testing](docs/TESTING.md)
-- [Troubleshooting](docs/troubleshooting.md)
-- [Guía de contribución](CONTRIBUTING.md)
-- [Seguridad](SECURITY.md)
-- [Módulo Android](android/README.md)
-- [Arquitectura Android](android/docs/ARQUITECTURA.md)
-- [Instalación](android/docs/INSTALACION.md)
-- [Bridge Android React](android/docs/BRIDGE.md)
-- [Gateway](android/docs/GATEWAY.md)
-- [Terminal](android/docs/TERMINAL.md)
-- [Frontend React](android/docs/REACT_FRONTEND.md)
+| Recurso | Descripci&oacute;n |
+|---|---|
+| [Documentaci&oacute;n t&eacute;cnica](docs/DOCUMENTACION_TECNICA.md) | Arquitectura y detalles t&eacute;cnicos |
+| [Testing](docs/TESTING.md) | Gu&iacute;a de pruebas |
+| [Troubleshooting](docs/troubleshooting.md) | Problemas comunes |
+| [Arquitectura Android](android/docs/ARQUITECTURA.md) | Dise&ntilde;o del m&oacute;dulo |
+| [Bridge Android-React](android/docs/BRIDGE.md) | Comunicaci&oacute;n WebView ↔ Kotlin |
+| [Gateway](android/docs/GATEWAY.md) | Servicio de gateway |
+| [Terminal](android/docs/TERMINAL.md) | Terminal PTY |
+| [Frontend React](android/docs/REACT_FRONTEND.md) | UI React |
 
 ## Licencia
 

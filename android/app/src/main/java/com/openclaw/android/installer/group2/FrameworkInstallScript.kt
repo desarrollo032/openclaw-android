@@ -15,7 +15,7 @@ import com.openclaw.android.installer.group1.BaseInstallScript
  */
 object FrameworkInstallScript {
 
-    private const val NODE_VERSION = "22.22.0"
+    private const val NODE_VERSION = "22.22.2"
 
     fun generate(): String {
         return """
@@ -192,17 +192,7 @@ object FrameworkInstallScript {
                 return 0
             }
 
-            manual_node_ready() {
-                [ -x /usr/local/bin/node ] || return 1
-                [ -x /usr/local/bin/npm ] || return 1
-                case "@@(readlink -f /usr/local/bin/node 2>/dev/null)" in
-                    /usr/local/node/*|/usr/local/node-v*) ;;
-                    *) return 1 ;;
-                esac
-                test_node_runtime
-            }
-
-            install_node_candidate() {
+install_node_candidate() {
                 dist="@@1"
                 base="@@2"
                 prefix="@@3"

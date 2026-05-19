@@ -9,7 +9,7 @@ package com.openclaw.android.proot
  */
 object InstallScript {
 
-    private const val NODE_VERSION = "22.22.0"
+    private const val NODE_VERSION = "22.22.2"
 
     private fun apkVersionBranch(alpineVersion: String): String =
         "v" + alpineVersion.substringBeforeLast('.')
@@ -316,17 +316,7 @@ object InstallScript {
                 return 0
             }
 
-            manual_node_ready() {
-                [ -x /usr/local/bin/node ] || return 1
-                [ -x /usr/local/bin/npm ] || return 1
-                case "@@(readlink -f /usr/local/bin/node 2>/dev/null)" in
-                    /usr/local/node/*|/usr/local/node-v*) ;;
-                    *) return 1 ;;
-                esac
-                test_node_runtime
-            }
-
-            download_file() {
+download_file() {
                 url="@@1"
                 out="@@2"
                 rm -f "@@out"
