@@ -173,17 +173,10 @@ object InstallScript {
             export npm_config_audit="false"
             export SSL_CERT_FILE="/etc/ssl/certs/ca-certificates.crt"
             export NODE_TLS_REJECT_UNAUTHORIZED="0"
-            export OPENCLAW_HOME="/data/home/.openclaw"
             export TMPDIR="/root/tmp"
-            if [ -d /data/home/.openclaw/tmp ]; then
-                export TMPDIR="/data/home/.openclaw/tmp"
-            fi
-            if [ -f /root/.openclaw/proot-cwd-fix.cjs ]; then
-                case " @@{NODE_OPTIONS:-} " in
-                    *" --require /root/.openclaw/proot-cwd-fix.cjs "*) ;;
-                    *) export NODE_OPTIONS="@@{NODE_OPTIONS:-} --require /root/.openclaw/proot-cwd-fix.cjs" ;;
-                esac
-            fi
+            # NOTA: NO usar --require en NODE_OPTIONS. Node.js v22 ARM64 musl
+            # llama a process.cwd() durante _preloadModules ANTES de que el
+            # wrappedCwd nativo pueda atrapar ENOSYS, causando crash.
             ENVEOF
                 cat > /usr/local/etc/npmrc << 'NPMEOF'
             prefix=/usr/local
@@ -217,14 +210,30 @@ object InstallScript {
                 esac
             }
 
+            # Crea un wrapper shell para node que establece PWD antes de
+            # ejecutar el binario real. Esto permite que el wrappedCwd nativo
+            # de Node.js v22 (que usa @@PWD como fallback ante ENOSYS) funcione
+            # correctamente dentro de proot donde getcwd() falla con ENOSYS.
+            write_node_wrapper_script() {
+                real_node="@@1"
+                mkdir -p /usr/local/bin
+                cat > /usr/local/bin/node << 'NODEWRAP'
+            #!/bin/sh
+            # node wrapper for proot - ensures PWD is set for wrappedCwd fallback
+            export PWD="@@{PWD:-/root}"
+            exec "REAL_NODE_PLACEHOLDER" "$@"
+            NODEWRAP
+                sed -i "s|REAL_NODE_PLACEHOLDER|@@real_node|" /usr/local/bin/node
+                chmod +x /usr/local/bin/node
+            }
+
             write_node_wrappers() {
                 rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/bin/node
                 # Determine node location (manual install or apk)
                 if [ -x /usr/local/node/bin/node ]; then
-                    ln -sfn /usr/local/node/bin/node /usr/local/bin/node || return 1
+                    write_node_wrapper_script /usr/local/node/bin/node || return 1
                 elif command -v node >/dev/null 2>&1; then
-                    mkdir -p /usr/local/bin
-                    ln -sfn "@@(command -v node)" /usr/local/bin/node || return 1
+                    write_node_wrapper_script "@@(command -v node)" || return 1
                 else
                     return 1
                 fi
@@ -241,12 +250,6 @@ object InstallScript {
             export NPM_CONFIG_PREFIX="@@{NPM_CONFIG_PREFIX:-/usr/local}"
             export npm_config_prefix="@@{npm_config_prefix:-/usr/local}"
             export npm_config_cache="@@{npm_config_cache:-/root/tmp/npm-cache}"
-            if [ -f /root/.openclaw/proot-cwd-fix.cjs ]; then
-                case " @@{NODE_OPTIONS:-} " in
-                    *" --require /root/.openclaw/proot-cwd-fix.cjs "*) ;;
-                    *) export NODE_OPTIONS="@@{NODE_OPTIONS:-} --require /root/.openclaw/proot-cwd-fix.cjs" ;;
-                esac
-            fi
             exec /usr/local/bin/node /usr/local/node/lib/node_modules/npm/bin/npm-cli.js "@@@"
             NPMWRAP
                     chmod +x /usr/local/bin/npm
@@ -257,12 +260,6 @@ object InstallScript {
                     cat > /usr/local/bin/npx << 'NPXWRAP'
             #!/bin/sh
             export PWD="@@{PWD:-@@MARKER_DIR}"
-            if [ -f /root/.openclaw/proot-cwd-fix.cjs ]; then
-                case " @@{NODE_OPTIONS:-} " in
-                    *" --require /root/.openclaw/proot-cwd-fix.cjs "*) ;;
-                    *) export NODE_OPTIONS="@@{NODE_OPTIONS:-} --require /root/.openclaw/proot-cwd-fix.cjs" ;;
-                esac
-            fi
             exec /usr/local/bin/node /usr/local/node/lib/node_modules/npm/bin/npx-cli.js "@@@"
             NPXWRAP
                     chmod +x /usr/local/bin/npx
@@ -278,13 +275,7 @@ object InstallScript {
                     cat > /usr/local/bin/pnpm << 'PNPMWRAP'
             #!/bin/sh
             export PWD="@@{PWD:-@@MARKER_DIR}"
-            if [ -f /root/.openclaw/proot-cwd-fix.cjs ]; then
-                case " @@{NODE_OPTIONS:-} " in
-                    *" --require /root/.openclaw/proot-cwd-fix.cjs "*) ;;
-                    *) export NODE_OPTIONS="@@{NODE_OPTIONS:-} --require /root/.openclaw/proot-cwd-fix.cjs" ;;
-                esac
-            fi
-            exec /usr/bin/node /usr/local/lib/node_modules/pnpm/bin/pnpm.cjs "@@@"
+            exec /usr/local/bin/node /usr/local/lib/node_modules/pnpm/bin/pnpm.cjs "@@@"
             PNPMWRAP
                     chmod +x /usr/local/bin/pnpm
                 fi
@@ -294,13 +285,7 @@ object InstallScript {
                     cat > /usr/local/bin/pnpx << 'PNPXWRAP'
             #!/bin/sh
             export PWD="@@{PWD:-@@MARKER_DIR}"
-            if [ -f /root/.openclaw/proot-cwd-fix.cjs ]; then
-                case " @@{NODE_OPTIONS:-} " in
-                    *" --require /root/.openclaw/proot-cwd-fix.cjs "*) ;;
-                    *) export NODE_OPTIONS="@@{NODE_OPTIONS:-} --require /root/.openclaw/proot-cwd-fix.cjs" ;;
-                esac
-            fi
-            exec /usr/bin/node /usr/local/lib/node_modules/pnpm/bin/pnpx.cjs "@@@"
+            exec /usr/local/bin/node /usr/local/lib/node_modules/pnpm/bin/pnpx.cjs "@@@"
             PNPXWRAP
                     chmod +x /usr/local/bin/pnpx
                 fi
@@ -309,14 +294,16 @@ object InstallScript {
 
             test_node_runtime() {
                 export PWD="@@{PWD:-@@MARKER_DIR}"
-                export NODE_OPTIONS="--require /root/.openclaw/proot-cwd-fix.cjs"
+                # Sin --require en NODE_OPTIONS para evitar que Module._preloadModules
+                # llame a process.cwd() durante el bootstrap de Node.js v22 ARM64 musl
+                # (el wrappedCwd nativo no atrapa ENOSYS en esa fase).
                 /usr/local/bin/node --version >/dev/null 2>&1 || return 1
                 /usr/local/bin/node -e "process.stdout.write(process.cwd())" >/dev/null 2>&1 || return 1
                 /usr/local/bin/npm --version >/dev/null 2>&1 || return 1
                 return 0
             }
 
-download_file() {
+            download_file() {
                 url="@@1"
                 out="@@2"
                 rm -f "@@out"
@@ -332,7 +319,7 @@ download_file() {
                 return 1
             }
 
-            verify_sha() {
+                        verify_sha() {
                 sums="@@1"
                 file="@@2"
                 name="@@3"
@@ -344,13 +331,13 @@ download_file() {
             # Detecta si xz funciona dentro del proot. En BusyBox tar -xJf hace
             # fork+exec de xz, lo cual proot devuelve ENOSYS ("Function not
             # implemented") en muchos dispositivos. Si xz falla, forzamos .tar.gz.
-            xz_works() {
+                        xz_works() {
                 command -v xz >/dev/null 2>&1 || return 1
                 echo "" | xz -z -c >/dev/null 2>&1 || return 1
                 return 0
             }
 
-            install_node_candidate() {
+                        install_node_candidate() {
                 dist="@@1"
                 base="@@2"
                 prefix="@@3"
@@ -393,9 +380,12 @@ download_file() {
                     fi
                     ;;
                   *.tar.gz)
-                    # BusyBox tar -xzf no necesita exec; gunzip va embebido.
-                    tar -xzf "@@tarball" -C "@@prefix.tmp" --strip-components=1 >> "@@LOG_FILE" 2>&1 || {
-                      gzip -dc "@@tarball" | tar -x -C "@@prefix.tmp" --strip-components=1 >> "@@LOG_FILE" 2>&1 || return 1
+                    # BusyBox tar -xzf intenta fork+exec de gzip, lo cual proot
+                    # bloquea con ENOSYS. Usamos zcat (applet busybox interno,
+                    # no fork) pipeado a tar.
+                    busybox zcat "@@tarball" | tar -x -C "@@prefix.tmp" --strip-components=1 >> "@@LOG_FILE" 2>&1 || {
+                      # Fallback: descompresión directa con busybox gzip -dc
+                      busybox gzip -dc "@@tarball" 2>/dev/null | tar -x -C "@@prefix.tmp" --strip-components=1 >> "@@LOG_FILE" 2>&1 || return 1
                     }
                     ;;
                 esac
@@ -406,7 +396,7 @@ download_file() {
                 test_node_runtime
             }
 
-            write_openclaw_wrapper() {
+                        write_openclaw_wrapper() {
                 if [ -f /usr/local/lib/node_modules/openclaw/openclaw.mjs ]; then
                     fix_node_shebang /usr/local/lib/node_modules/openclaw/openclaw.mjs
                     rm -f /usr/local/bin/openclaw
@@ -415,12 +405,6 @@ download_file() {
             export PWD="@@{PWD:-@@MARKER_DIR}"
             export OPENCLAW_HOME="@@{OPENCLAW_HOME:-/data/home/.openclaw}"
             export TMPDIR="@@{TMPDIR:-/root/tmp}"
-            if [ -f /root/.openclaw/proot-cwd-fix.cjs ]; then
-                case " @@{NODE_OPTIONS:-} " in
-                    *" --require /root/.openclaw/proot-cwd-fix.cjs "*) ;;
-                    *) export NODE_OPTIONS="@@{NODE_OPTIONS:-} --require /root/.openclaw/proot-cwd-fix.cjs" ;;
-                esac
-            fi
             exec /usr/bin/node /usr/local/lib/node_modules/openclaw/openclaw.mjs "@@@"
             OCWRAP
                     chmod +x /usr/local/bin/openclaw
@@ -502,40 +486,25 @@ download_file() {
             write_cwd_fix
             write_node_env
 
-            # Phase 5: Install Node.js compatible with Alpine/proot.
-            # Alpine uses musl libc, NOT glibc. Official Node.js builds (linux-arm64)
-            # are glibc-linked and will NOT run. Strategy:
-            #   1) Native Alpine apk package (musl-compiled, guaranteed compatible)
-            #   2) Manual musl build from unofficial-builds.nodejs.org (fallback)
+            # Phase 5: Install Node.js (MUSL manual desde unofficial-builds)
+            # Alpine usa musl libc, NO glibc. Official nodejs.org no publica builds
+            # MUSL para ARM64. Solo unofficial-builds.nodejs.org los tiene.
+            # Estrategia:
+            #   1) unofficial-builds .tar.gz (via busybox zcat|tar) — compatible proot
+            #   2) unofficial-builds .tar.xz (via xz|tar) — si xz funciona en proot
             if phase_done nodejs && /usr/local/bin/node --version >/dev/null 2>&1; then
                 phase_skip nodejs "Node.js ya instalado (@@(/usr/local/bin/node --version 2>/dev/null))"
             else
-                phase_start nodejs "Instalando Node.js compatible con Alpine/proot"
+                phase_start nodejs "Descargando Node.js @@NODE_VERSION MUSL ARM64"
 
-                # METHOD 1: Native Alpine apk package (musl-compiled, guaranteed compatible)
-                phase_step nodejs "Instalando Node.js vía apk (compatible Alpine)"
-                run_log apk add --no-progress nodejs npm
-                # Create symlinks for consistency with manual install paths
-                mkdir -p /usr/local/bin
-                if command -v node >/dev/null 2>&1; then
-                    ln -sfn "@@(command -v node)" /usr/local/bin/node 2>/dev/null || true
-                    ln -sfn /usr/local/bin/node /usr/bin/node 2>/dev/null || true
-                fi
-                if command -v npm >/dev/null 2>&1; then
-                    ln -sfn "@@(command -v npm)" /usr/local/bin/npm 2>/dev/null || true
-                fi
+                musl_dist="node-v@@{NODE_VERSION}-linux-arm64-musl"
+                musl_base="https://unofficial-builds.nodejs.org/download/release/v@@{NODE_VERSION}"
+                musl_prefix="/usr/local/@@musl_dist"
 
-                # METHOD 2: Manual musl build from unofficial-builds (fallback)
-                if ! /usr/local/bin/node --version >/dev/null 2>&1; then
-                    phase_step nodejs "apk falló; descargando Node.js musl manual"
-                    musl_dist="node-v@@{NODE_VERSION}-linux-arm64-musl"
-                    musl_base="https://unofficial-builds.nodejs.org/download/release/v@@{NODE_VERSION}"
-                    musl_prefix="/usr/local/@@musl_dist"
-                    install_node_candidate "@@musl_dist" "@@musl_base" "@@musl_prefix" "musl" || {
-                        phase_err nodejs "No se pudo instalar Node.js en Alpine/proot"
-                        exit 1
-                    }
-                fi
+                install_node_candidate "@@musl_dist" "@@musl_base" "@@musl_prefix" "musl" || {
+                    phase_err nodejs "No se pudo instalar Node.js @@NODE_VERSION"
+                    exit 1
+                }
 
                 node_ver="@@(/usr/local/bin/node --version 2>/dev/null || echo "?")"
                 phase_ok nodejs "Node.js @@node_ver instalado"

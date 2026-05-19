@@ -89,7 +89,14 @@ class OpenClawTerminalManager(private val context: Context) {
             }
 
             val shellEnv = proot.buildShellEnv()
-            val cwd = "/root"
+
+            // CWD defensivo: si /root no existe en el rootfs, usar /
+            val rootDir = File(proot.rootfs, "root")
+            if (!rootDir.exists()) {
+                rootDir.mkdirs()
+                Log.d(TAG, "Creado /root en rootfs: ${rootDir.absolutePath}")
+            }
+            val cwd = if (rootDir.isDirectory) "/root" else "/"
             val id = UUID.randomUUID().toString().take(8)
 
             Log.d(TAG, "Creando sesión $id ($label)")

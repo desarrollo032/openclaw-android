@@ -198,17 +198,12 @@ object BaseInstallScript {
             export npm_config_audit="false"
             export SSL_CERT_FILE="/etc/ssl/certs/ca-certificates.crt"
             export NODE_TLS_REJECT_UNAUTHORIZED="0"
-            export OPENCLAW_HOME="/data/home/.openclaw"
             export TMPDIR="/root/tmp"
-            if [ -d /data/home/.openclaw/tmp ]; then
-                export TMPDIR="/data/home/.openclaw/tmp"
-            fi
-            if [ -f /root/.openclaw/proot-cwd-fix.cjs ]; then
-                case " @@{NODE_OPTIONS:-} " in
-                    *" --require /root/.openclaw/proot-cwd-fix.cjs "*) ;;
-                    *) export NODE_OPTIONS="@@{NODE_OPTIONS:-} --require /root/.openclaw/proot-cwd-fix.cjs" ;;
-                esac
-            fi
+            # NOTA: NO usar --require en NODE_OPTIONS. Node.js v22 ARM64 musl
+            # llama a process.cwd() durante _preloadModules ANTES de que el
+            # wrappedCwd nativo pueda atrapar ENOSYS, causando crash.
+            # La defensa contra ENOSYS:uv_cwd es el wrapper shell de node
+            # (write_node_wrapper_script) que exporta PWD antes del exec.
             ENVEOF
                 cat > /usr/local/etc/npmrc << 'NPMEOF'
             prefix=/usr/local

@@ -65,14 +65,21 @@ class InstallPhaseTracker(private val rootfs: File) {
         }
 
         // Detección de fallback por presencia de binarios
+        // Los symlinks (/usr/local/bin/node -> /usr/local/node/bin/node) usan
+        // rutas absolutas que se rompen al acceder desde el host Android. Por
+        // eso también buscamos en directorios versionados (node-v*).
         if (File(rootfs, "usr/local/bin/node").exists() ||
             File(rootfs, "usr/local/node/bin/node").exists() ||
-            File(rootfs, "usr/bin/node").exists()) {
+            File(rootfs, "usr/bin/node").exists() ||
+            // Buscar en directorios node-v* (ruta real, evita symlinks rotos)
+            hasNodeBinary()) {
             phases += "nodejs"
         }
         if (File(rootfs, "usr/local/bin/npm").exists() ||
             File(rootfs, "usr/bin/npm").exists() ||
-            File(rootfs, "usr/bin/npm.cmd").exists()) {
+            File(rootfs, "usr/bin/npm.cmd").exists() ||
+            // Buscar npm dentro de node-v*/lib/node_modules/
+            hasNpmModule()) {
             phases += "npm"
         }
         if (File(rootfs, "usr/lib/node_modules/pnpm").exists() ||
@@ -135,6 +142,37 @@ class InstallPhaseTracker(private val rootfs: File) {
     fun isGroupComplete(group: InstallGroup): Boolean {
         val completed = getCompletedPhases()
         return group.phaseKeys.all { it in completed }
+    }
+
+    /**
+     * Busca el binario node en directorios versionados (node-v*) dentro de /usr/local/.
+     * Los symlinks (/usr/local/node -> /usr/local/node-v22.22.2-...) se rompen al
+     * acceder desde el host Android porque usan rutas absolutas. Esta función busca
+     * los directorios reales con el binario.
+     */
+    private fun hasNodeBinary(): Boolean {
+        val localDir = File(rootfs, "usr/local")
+        if (!localDir.isDirectory) return false
+        return localDir.listFiles()
+            ?.any { file ->
+                file.isDirectory &&
+                file.name.startsWith("node-v") &&
+                File(file, "bin/node").exists()
+            } == true
+    }
+
+    /**
+     * Busca npm dentro de directorios versionados (node-v*) en /usr/local/lib/node_modules/npm.
+     */
+    private fun hasNpmModule(): Boolean {
+        val localDir = File(rootfs, "usr/local")
+        if (!localDir.isDirectory) return false
+        return localDir.listFiles()
+            ?.any { file ->
+                file.isDirectory &&
+                file.name.startsWith("node-v") &&
+                File(file, "lib/node_modules/npm").exists()
+            } == true
     }
 
     private fun isRootfsPresent(): Boolean =

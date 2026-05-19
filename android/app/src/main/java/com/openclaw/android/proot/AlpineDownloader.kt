@@ -151,6 +151,37 @@ class AlpineDownloader(
         File(rootfs, "tmp").mkdirs()       // /tmp dentro del rootfs
         File(rootfs, ".l2s").mkdirs()      // directorio para --link2symlink
 
+        // Escribir proot-cwd-fix.cjs desde el host Android para que exista
+        // antes de que cualquier proceso Node.js se ejecute dentro del proot.
+        // El shell wrapper de node (write_node_wrapper_script) exporta PWD como
+        // defensa principal, pero este fix es necesario para scripts que usen
+        // process.cwd() directamente o invoquen Node sin el wrapper.
+        val cwdFixDir = File(rootfs, "root/.openclaw")
+        cwdFixDir.mkdirs()
+        val cwdFixFile = File(cwdFixDir, "proot-cwd-fix.cjs")
+        if (!cwdFixFile.exists()) {
+            cwdFixFile.writeText("""
+                'use strict';
+                const rawCwd = process.cwd.bind(process);
+                const rawChdir = process.chdir.bind(process);
+                process.cwd = function openclawPatchedCwd() {
+                  try { return rawCwd(); }
+                  catch (e) {
+                    if (e && (e.code === 'ENOSYS' || e.errno === -38)) {
+                      return process.env.PWD || process.env.INIT_CWD || process.env.HOME || '/root';
+                    }
+                    throw e;
+                  }
+                };
+                process.chdir = function openclawPatchedChdir(dir) {
+                  try { rawChdir(dir); } catch (_) {}
+                  try { process.env.PWD = rawCwd(); }
+                  catch (_) { process.env.PWD = dir || process.env.PWD || '/root'; }
+                };
+            """.trimIndent())
+            onProgress("proot-cwd-fix.cjs instalado en rootfs")
+        }
+
         // DNS dentro del rootfs (Alpine no trae resolv.conf por defecto)
         File(rootfs, "etc").mkdirs()
         val resolv = File(rootfs, "etc/resolv.conf")
