@@ -6,7 +6,7 @@ OpenClaw Android combina una app Kotlin nativa, un frontend React embebido y un 
 
 1. Android nativo: actividades, foreground service, terminal PTY y bridge WebView.
 2. Instalador: orquestador por grupos y scripts shell generados desde Kotlin.
-3. Runtime: Alpine `aarch64` con `apk`, Node.js manual, npm, pnpm y OpenClaw.
+3. Runtime: Alpine `aarch64` con `apk`, Node.js/npm desde repos Alpine, pnpm y OpenClaw.
 4. Frontend: React/Vite en `android/www`, servido desde assets locales.
 
 ## Instalador modular
@@ -31,6 +31,8 @@ Los estados esperados son `start`, `step`, `ok`, `skip` y `error`.
 
 `OpenClawProot` administra rutas privadas, comandos proot y variables de entorno. El rootfs queda bajo almacenamiento privado de la app, por lo que no debe depender de rutas externas ni permisos de shell del dispositivo.
 
+La base para instalaciones nuevas es `alpine-minirootfs-3.23.4-aarch64.tar.gz`, con repositorios APK fijados a `https://dl-cdn.alpinelinux.org/alpine/v3.23/main` y `https://dl-cdn.alpinelinux.org/alpine/v3.23/community`.
+
 Dependencias base actuales:
 
 - `bash`
@@ -42,6 +44,8 @@ Dependencias base actuales:
 - `xz`
 
 Después de instalar paquetes con `apk add`, el script revalida `apk info -e "$pkg"` para aceptar instalaciones que quedaron aplicadas aunque proot devuelva un código no confiable.
+
+Node.js y npm se instalan con `apk add --no-progress --no-cache nodejs npm`. `pnpm` se instala con `npm install -g pnpm@latest-11 --no-audit --no-fund` para mantener la estrategia actual sin depender de tarballs MUSL no oficiales.
 
 ## Frontend WebView
 

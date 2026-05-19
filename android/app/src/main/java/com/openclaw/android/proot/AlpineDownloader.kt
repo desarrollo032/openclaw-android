@@ -24,12 +24,15 @@ class AlpineDownloader(
     companion object {
         const val TAG = "AlpineDownloader"
 
-        /** Versión de Alpine descargada. Cambiar requiere también verificar el SHA. */
-        const val ALPINE_VERSION = "3.22.0"
+        /** Version exacta del minirootfs Alpine aarch64 usado por instalaciones nuevas. */
+        const val ALPINE_VERSION = "3.23.4"
+
+        /** Rama estable de APK derivada de [ALPINE_VERSION], por ejemplo v3.23. */
+        val ALPINE_BRANCH: String = "v" + ALPINE_VERSION.substringBeforeLast('.')
 
         /** URL oficial del minirootfs ARM64 (HTTPS). */
         val ALPINE_URL: String =
-            "https://dl-cdn.alpinelinux.org/alpine/v3.22/releases/aarch64/" +
+            "https://dl-cdn.alpinelinux.org/alpine/$ALPINE_BRANCH/releases/aarch64/" +
             "alpine-minirootfs-$ALPINE_VERSION-aarch64.tar.gz"
 
         /** Fallback HTTP si HTTPS falla por problemas de certificados SSL. */

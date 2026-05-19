@@ -16,8 +16,6 @@ import com.openclaw.android.proot.InstallScript
  */
 object BaseInstallScript {
 
-    private const val NODE_VERSION = "22.22.2"
-
     private fun apkVersionBranch(alpineVersion: String): String =
         "v" + alpineVersion.substringBeforeLast('.')
 
@@ -30,7 +28,6 @@ object BaseInstallScript {
             set +e
 
             # Alpine Version: $alpineVersion ($apkBranch)
-            NODE_VERSION="$NODE_VERSION"
             apkBranch="$apkBranch"
             MARKER_DIR=/root/.openclaw-install
             LOG_FILE=/root/.openclaw/install.log
@@ -91,7 +88,7 @@ object BaseInstallScript {
                     return 0
                 fi
                 for mirror in dl-cdn.alpinelinux.org uk.alpinelinux.org dl-2.alpinelinux.org; do
-                    for scheme in http https; do
+                    for scheme in https http; do
                         phase_step apk_update "Reintentando apk update con @@{scheme}://@@{mirror}"
                         configure_repos "@@scheme" "@@mirror"
                         if run_log apk update; then
@@ -242,7 +239,7 @@ object BaseInstallScript {
             else
                 phase_start apk_repos "Configurando DNS y repositorios apk"
                 configure_dns
-                configure_repos http dl-cdn.alpinelinux.org
+                configure_repos https dl-cdn.alpinelinux.org
                 [ -s /etc/apk/repositories ] || { phase_err apk_repos "/etc/apk/repositories vacio"; exit 1; }
                 phase_ok apk_repos "Repositorios apk listos"
             fi

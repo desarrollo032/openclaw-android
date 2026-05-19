@@ -14,7 +14,7 @@ Responsables:
 Fases principales:
 
 - `dirs`: directorios privados.
-- `alpine`: descarga y extracción de Alpine `aarch64`.
+- `alpine`: descarga y extracción de `alpine-minirootfs-3.23.4-aarch64.tar.gz`.
 - `arch`: detección ARM64.
 - `apk_repos`: DNS y repositorios APK.
 - `apk_update`: refresh de índice.
@@ -27,7 +27,7 @@ Responsables:
 - `FrameworkInstaller`
 - `FrameworkInstallScript`
 
-Instala Node.js manual bajo `/usr/local`, configura npm, instala pnpm y luego OpenClaw.
+Instala Node.js y npm desde los repositorios Alpine `v3.23`, configura wrappers para proot, instala `pnpm@latest-11` con npm y luego OpenClaw.
 
 ## Grupo 3: plataformas
 

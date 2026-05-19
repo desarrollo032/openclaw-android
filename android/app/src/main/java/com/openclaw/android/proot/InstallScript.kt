@@ -4,12 +4,10 @@ package com.openclaw.android.proot
  * InstallScript - shell installer embedded in the Android app.
  *
  * The generated script runs inside the Alpine rootfs through proot. It keeps
- * all runtime assets inside Alpine, installs Node.js manually under
- * /usr/local, installs pnpm via npm, and installs OpenClaw with pnpm.
+ * all runtime assets inside Alpine, installs Node.js/npm from apk, installs
+ * pnpm via npm, and installs OpenClaw with pnpm.
  */
 object InstallScript {
-
-    private const val NODE_VERSION = "22.22.2"
 
     private fun apkVersionBranch(alpineVersion: String): String =
         "v" + alpineVersion.substringBeforeLast('.')
@@ -26,12 +24,10 @@ object InstallScript {
             set +e
 
             # Alpine Version: $alpineVersion ($apkBranch)
-            NODE_VERSION="$NODE_VERSION"
             ocPackage="$ocPackage"
             channelLabel="$channelLabel"
             apkBranch="$apkBranch"
             MARKER_DIR=/root/.openclaw-install
-            NODE_LINK=/usr/local/node
             LOG_FILE=/root/.openclaw/install.log
 
             mkdir -p /root/tmp /root/.openclaw /usr/local /usr/local/bin /usr/local/lib /usr/local/etc "@@MARKER_DIR"
@@ -90,7 +86,7 @@ object InstallScript {
                 fi
 
                 for mirror in dl-cdn.alpinelinux.org uk.alpinelinux.org dl-2.alpinelinux.org; do
-                    for scheme in http https; do
+                    for scheme in https http; do
                         phase_step apk_update "Reintentando apk update con @@{scheme}://@@{mirror}"
                         configure_repos "@@scheme" "@@mirror"
                         if run_log apk update; then
@@ -205,9 +201,39 @@ object InstallScript {
                 first="@@(head -n 1 "@@real" 2>/dev/null)"
                 case "@@first" in
                     "#!/usr/bin/env node"*|"#!/usr/bin/env -S node"*)
-                        sed -i '1s|^#!.*env .*node.*|#!/usr/bin/node|' "@@real" 2>/dev/null || true
+                        sed -i '1s|^#!.*env .*node.*|#!/usr/local/bin/node|' "@@real" 2>/dev/null || true
                         ;;
                 esac
+            }
+
+            find_real_node() {
+                for candidate in /usr/local/node/bin/node /usr/bin/node /bin/node; do
+                    if [ -x "@@candidate" ] && [ "@@candidate" != "/usr/local/bin/node" ]; then
+                        echo "@@candidate"
+                        return 0
+                    fi
+                done
+                candidate="@@(PATH="/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin" command -v node 2>/dev/null || true)"
+                if [ -n "@@candidate" ] && [ -x "@@candidate" ] && [ "@@candidate" != "/usr/local/bin/node" ]; then
+                    echo "@@candidate"
+                    return 0
+                fi
+                return 1
+            }
+
+            install_node_with_apk() {
+                if apk info -e nodejs >/dev/null 2>&1 && apk info -e npm >/dev/null 2>&1; then
+                    return 0
+                fi
+                run_log apk add --no-progress --no-cache nodejs npm
+                code="@@?"
+                if apk info -e nodejs >/dev/null 2>&1 && apk info -e npm >/dev/null 2>&1; then
+                    return 0
+                fi
+                if [ "@@code" -ne 0 ]; then
+                    run_log apk add --no-progress nodejs npm
+                fi
+                apk info -e nodejs >/dev/null 2>&1 && apk info -e npm >/dev/null 2>&1
             }
 
             # Crea un wrapper shell para node que establece PWD antes de
@@ -228,21 +254,14 @@ object InstallScript {
             }
 
             write_node_wrappers() {
-                rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/bin/node
-                # Determine node location (manual install or apk)
-                if [ -x /usr/local/node/bin/node ]; then
-                    write_node_wrapper_script /usr/local/node/bin/node || return 1
-                elif command -v node >/dev/null 2>&1; then
-                    write_node_wrapper_script "@@(command -v node)" || return 1
-                else
-                    return 1
-                fi
-                ln -sfn /usr/local/bin/node /usr/bin/node || return 1
+                rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+                real_node="@@(find_real_node)" || return 1
+                write_node_wrapper_script "@@real_node" || return 1
 
                 # npm: use system npm if available (apk), otherwise create wrapper for manual install
-                if command -v npm >/dev/null 2>&1 && ! [ -f /usr/local/bin/npm ]; then
-                    ln -sfn "@@(command -v npm)" /usr/local/bin/npm 2>/dev/null || true
-                elif [ -f /usr/local/node/lib/node_modules/npm/bin/npm-cli.js ] && ! command -v npm >/dev/null 2>&1; then
+                if [ -x /usr/bin/npm ]; then
+                    ln -sfn /usr/bin/npm /usr/local/bin/npm 2>/dev/null || true
+                elif [ -f /usr/local/node/lib/node_modules/npm/bin/npm-cli.js ]; then
                     fix_node_shebang /usr/local/node/lib/node_modules/npm/bin/npm-cli.js
                     cat > /usr/local/bin/npm << 'NPMWRAP'
             #!/bin/sh
@@ -255,7 +274,9 @@ object InstallScript {
                     chmod +x /usr/local/bin/npm
                 fi
 
-                if [ -f /usr/local/node/lib/node_modules/npm/bin/npx-cli.js ]; then
+                if [ -x /usr/bin/npx ]; then
+                    ln -sfn /usr/bin/npx /usr/local/bin/npx 2>/dev/null || true
+                elif [ -f /usr/local/node/lib/node_modules/npm/bin/npx-cli.js ]; then
                     fix_node_shebang /usr/local/node/lib/node_modules/npm/bin/npx-cli.js
                     cat > /usr/local/bin/npx << 'NPXWRAP'
             #!/bin/sh
@@ -265,7 +286,9 @@ object InstallScript {
                     chmod +x /usr/local/bin/npx
                 fi
 
-                if [ -f /usr/local/node/bin/corepack ]; then
+                if [ -x /usr/bin/corepack ]; then
+                    ln -sfn /usr/bin/corepack /usr/local/bin/corepack
+                elif [ -f /usr/local/node/bin/corepack ]; then
                     ln -sfn /usr/local/node/bin/corepack /usr/local/bin/corepack
                     fix_node_shebang /usr/local/bin/corepack
                 fi
@@ -294,9 +317,8 @@ object InstallScript {
 
             test_node_runtime() {
                 export PWD="@@{PWD:-@@MARKER_DIR}"
-                # Sin --require en NODE_OPTIONS para evitar que Module._preloadModules
-                # llame a process.cwd() durante el bootstrap de Node.js v22 ARM64 musl
-                # (el wrappedCwd nativo no atrapa ENOSYS en esa fase).
+                # Sin --require en NODE_OPTIONS durante el bootstrap; el wrapper
+                # exporta PWD antes de ejecutar el binario real.
                 /usr/local/bin/node --version >/dev/null 2>&1 || return 1
                 /usr/local/bin/node -e "process.stdout.write(process.cwd())" >/dev/null 2>&1 || return 1
                 /usr/local/bin/npm --version >/dev/null 2>&1 || return 1
@@ -344,7 +366,7 @@ object InstallScript {
                 label="@@4"
                 sums="/root/tmp/SHASUMS256-@@{dist}.txt"
 
-                phase_step nodejs "Descargando Node.js @@NODE_VERSION ARM64 (@@label)"
+                phase_step nodejs "Descargando candidato Node.js ARM64 (@@label)"
                 download_file "@@base/SHASUMS256.txt" "@@sums" || return 1
 
                 # Preferir .tar.gz (BusyBox lo descomprime nativamente, sin fork→xz).
@@ -405,7 +427,7 @@ object InstallScript {
             export PWD="@@{PWD:-@@MARKER_DIR}"
             export OPENCLAW_HOME="@@{OPENCLAW_HOME:-/data/home/.openclaw}"
             export TMPDIR="@@{TMPDIR:-/root/tmp}"
-            exec /usr/bin/node /usr/local/lib/node_modules/openclaw/openclaw.mjs "@@@"
+            exec /usr/local/bin/node /usr/local/lib/node_modules/openclaw/openclaw.mjs "@@@"
             OCWRAP
                     chmod +x /usr/local/bin/openclaw
                 fi
@@ -429,7 +451,7 @@ object InstallScript {
             else
                 phase_start apk_repos "Configurando DNS y repositorios apk"
                 configure_dns
-                configure_repos http dl-cdn.alpinelinux.org
+                configure_repos https dl-cdn.alpinelinux.org
                 [ -s /etc/apk/repositories ] || { phase_err apk_repos "/etc/apk/repositories vacio"; exit 1; }
                 phase_ok apk_repos "Repositorios apk listos"
             fi
@@ -486,25 +508,17 @@ object InstallScript {
             write_cwd_fix
             write_node_env
 
-            # Phase 5: Install Node.js (MUSL manual desde unofficial-builds)
-            # Alpine usa musl libc, NO glibc. Official nodejs.org no publica builds
-            # MUSL para ARM64. Solo unofficial-builds.nodejs.org los tiene.
-            # Estrategia:
-            #   1) unofficial-builds .tar.gz (via busybox zcat|tar) — compatible proot
-            #   2) unofficial-builds .tar.xz (via xz|tar) — si xz funciona en proot
+            # Phase 5: Install Node.js and npm from Alpine apk.
             if phase_done nodejs && /usr/local/bin/node --version >/dev/null 2>&1; then
                 phase_skip nodejs "Node.js ya instalado (@@(/usr/local/bin/node --version 2>/dev/null))"
             else
-                phase_start nodejs "Descargando Node.js @@NODE_VERSION MUSL ARM64"
-
-                musl_dist="node-v@@{NODE_VERSION}-linux-arm64-musl"
-                musl_base="https://unofficial-builds.nodejs.org/download/release/v@@{NODE_VERSION}"
-                musl_prefix="/usr/local/@@musl_dist"
-
-                install_node_candidate "@@musl_dist" "@@musl_base" "@@musl_prefix" "musl" || {
-                    phase_err nodejs "No se pudo instalar Node.js @@NODE_VERSION"
+                phase_start nodejs "Instalando Node.js y npm desde Alpine apk"
+                install_node_with_apk || {
+                    phase_err nodejs "No se pudo instalar Node.js y npm desde apk"
                     exit 1
                 }
+                write_node_wrappers || { phase_err nodejs "No se pudieron configurar wrappers de Node.js"; exit 1; }
+                test_node_runtime || { phase_err nodejs "Node.js instalado no responde"; exit 1; }
 
                 node_ver="@@(/usr/local/bin/node --version 2>/dev/null || echo "?")"
                 phase_ok nodejs "Node.js @@node_ver instalado"
@@ -531,7 +545,7 @@ object InstallScript {
             else
                 phase_start pnpm "Instalando pnpm"
                 cd "@@MARKER_DIR"
-                run_log /usr/local/bin/npm install -g pnpm --no-audit --no-fund
+                run_log /usr/local/bin/npm install -g pnpm@latest-11 --no-audit --no-fund
                 write_node_wrappers || true
                 if /usr/local/bin/pnpm --version >/dev/null 2>&1; then
                     pnpm_ver="@@(/usr/local/bin/pnpm --version 2>/dev/null)"

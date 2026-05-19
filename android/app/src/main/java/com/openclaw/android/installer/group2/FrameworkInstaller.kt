@@ -9,7 +9,7 @@ import com.openclaw.android.proot.OpenClawProot
  * Responsabilidades:
  *   - Ejecutar FrameworkInstallScript (nodejs, npm, pnpm, pnpm_env, versions)
  *   - Verificar que Node.js, npm y pnpm respondan correctamente
- *   - Reintentar descarga de Node.js si falla
+ *   - Instalar Node.js y npm desde los repositorios Alpine fijados
  *
  * Asume que el Grupo 1 (BaseEnvironmentInstaller) ya ejecutó correctamente
  * y que Alpine + proot están operativos.

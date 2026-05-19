@@ -1,7 +1,9 @@
 package com.openclaw.android
 
 import com.openclaw.android.installer.group1.BaseInstallScript
+import com.openclaw.android.proot.AlpineDownloader
 import com.openclaw.android.proot.InstallScript
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.Test
@@ -9,11 +11,20 @@ import org.junit.Test
 class InstallScriptTest {
 
     @Test
+    fun `alpine downloader uses current stable minirootfs for arm64`() {
+        AlpineDownloader.ALPINE_VERSION shouldBe "3.23.4"
+        AlpineDownloader.ALPINE_URL shouldBe
+            "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/aarch64/" +
+            "alpine-minirootfs-3.23.4-aarch64.tar.gz"
+        AlpineDownloader.ALPINE_HTTP_URL shouldBe AlpineDownloader.ALPINE_URL.replace("https://", "http://")
+    }
+
+    @Test
     fun `installer installs pnpm via npm and uses pnpm to install openclaw`() {
         val script = InstallScript.generate()
 
         // pnpm is installed through the bundled npm — not apk, corepack, or self-install.
-        script.shouldContain("npm install -g pnpm")
+        script.shouldContain("npm install -g pnpm@latest-11 --no-audit --no-fund")
         script.shouldNotContain("apk add --no-progress pnpm")
         script.shouldNotContain("corepack prepare pnpm")
         script.shouldNotContain("pnpm add -g")
@@ -23,17 +34,14 @@ class InstallScriptTest {
     }
 
     @Test
-    fun `installer uses musl manual node from unofficial builds`() {
+    fun `installer uses alpine apk node instead of unofficial musl builds`() {
         val script = InstallScript.generate()
 
-        // NEVER use apk for Node.js (incompatible triggers in proot)
-        script.shouldNotContain("apk add --no-progress nodejs npm")
+        script.shouldContain("apk add --no-progress --no-cache nodejs npm")
+        script.shouldContain("Instalando Node.js y npm desde Alpine apk")
 
-        // Only source: unofficial-builds (official nodejs.org lacks MUSL ARM64)
-        script.shouldContain("unofficial-builds.nodejs.org")
-        script.shouldContain("linux-arm64-musl")
-
-        // Official nodejs.org does not publish MUSL ARM64 builds
+        script.shouldNotContain("unofficial-builds.nodejs.org")
+        script.shouldNotContain("linux-arm64-musl")
         script.shouldNotContain("nodejs.org/dist")
 
         // Always needed for proot compatibility

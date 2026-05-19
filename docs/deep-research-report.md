@@ -2,6 +2,8 @@
 
 ## Resumen ejecutivo
 
+> Estado de implementación: el código de la app ya fue alineado con la recomendación principal (`ALPINE_VERSION = "3.23.4"`, repos APK `v3.23`, Node.js/npm desde `apk` y `pnpm@latest-11` vía npm).
+
 Para tu arquitectura y tu patrón de ejecución, la elección correcta de Alpine no es una ISO, sino **`minirootfs` para `aarch64`**. La documentación oficial de Alpine describe explícitamente **“mini root filesystem”** como la opción pensada para **contenedores** y **entornos chroot mínimos**, y además indica que para ARM de 64 bits la arquitectura correcta es **`aarch64`**. Tu propio proyecto también está orientado a **ARM64 / `arm64-v8a`**, guarda el rootfs en `filesDir/alpine-rootfs`, y hoy fija `ALPINE_VERSION = "3.22.0"` en el descargador. citeturn15view0turn1view0 fileciteturn0file4 fileciteturn0file8 fileciteturn0file5
 
 Mi recomendación operativa es esta: **usa `alpine-minirootfs-3.23.4-aarch64.tar.gz` para instalaciones nuevas**; conserva **`3.22.4`** como línea de compatibilidad si quieres minimizar cambios respecto al código actual; deja **`3.21.7`** sólo como plan B de compatibilidad. Alpine marca **3.23** como la rama estable actual y la página oficial de descargas muestra **3.23.4** como la versión Alpine actual; además, la tabla oficial de ramas muestra que **3.23** y **3.22** siguen disponibles con sus ramas estables y sus `minirootfs` aarch64 publicados. citeturn1view0turn16view0turn5view0turn0view0turn10view0

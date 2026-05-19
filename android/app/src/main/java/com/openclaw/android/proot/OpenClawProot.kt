@@ -379,12 +379,12 @@ class OpenClawProot(private val context: Context) {
         }
 
         // Repositorios APK
-        val apkVersionBranch = "v" + AlpineDownloader.ALPINE_VERSION.substringBeforeLast('.')
+        val apkVersionBranch = AlpineDownloader.ALPINE_BRANCH
         val repos = File(rootfs, "etc/apk/repositories")
         repos.parentFile?.mkdirs()
         repos.writeText(
-            "http://dl-cdn.alpinelinux.org/alpine/$apkVersionBranch/main\n" +
-            "http://dl-cdn.alpinelinux.org/alpine/$apkVersionBranch/community\n"
+            "https://dl-cdn.alpinelinux.org/alpine/$apkVersionBranch/main\n" +
+            "https://dl-cdn.alpinelinux.org/alpine/$apkVersionBranch/community\n"
         )
         AndroidLog.i(TAG, "/etc/apk/repositories escrito (branch=$apkVersionBranch)")
 

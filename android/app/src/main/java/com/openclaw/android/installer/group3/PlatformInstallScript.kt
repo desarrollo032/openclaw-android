@@ -64,7 +64,7 @@ object PlatformInstallScript {
                     *) export NODE_OPTIONS="@@{NODE_OPTIONS:-} --require /root/.openclaw/proot-cwd-fix.cjs" ;;
                 esac
             fi
-            exec /usr/bin/node /usr/local/lib/node_modules/openclaw/openclaw.mjs "@@@"
+            exec /usr/local/bin/node /usr/local/lib/node_modules/openclaw/openclaw.mjs "@@@"
             OCWRAP
                     chmod +x /usr/local/bin/openclaw
                 fi
