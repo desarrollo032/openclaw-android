@@ -30,23 +30,22 @@ object BaseInstallScript {
     private fun dnsConfigBlock(dnsServers: List<String>): String {
         val normalizedDns = normalizeDnsServers(dnsServers)
         if (normalizedDns.isEmpty()) {
-            return """
-                if [ ! -s /etc/resolv.conf ] || ! grep -q '^nameserver ' /etc/resolv.conf; then
-                    cat > /etc/resolv.conf << 'DNSEOF'
-                # Android no entrego DNS para la red activa
-                options timeout:2 attempts:3 rotate
-                DNSEOF
-                fi
-            """.trimIndent()
+            return buildString {
+                append("if [ ! -s /etc/resolv.conf ] || ! grep -q '^nameserver ' /etc/resolv.conf; then\n")
+                append("cat > /etc/resolv.conf << 'DNSEOF'\n")
+                append("# Android no entrego DNS para la red activa\n")
+                append("options timeout:2 attempts:3 rotate\n")
+                append("DNSEOF\n")
+                append("fi")
+            }
         }
 
-        val nameservers = normalizedDns.joinToString("\n") { "nameserver $it" }
-        return """
-            cat > /etc/resolv.conf << 'DNSEOF'
-            $nameservers
-            options timeout:2 attempts:3 rotate
-            DNSEOF
-        """.trimIndent()
+        return buildString {
+            append("cat > /etc/resolv.conf << 'DNSEOF'\n")
+            normalizedDns.forEach { append("nameserver ").append(it).append('\n') }
+            append("options timeout:2 attempts:3 rotate\n")
+            append("DNSEOF")
+        }
     }
 
     fun generate(
@@ -54,7 +53,7 @@ object BaseInstallScript {
         dnsServers: List<String> = emptyList()
     ): String {
         val apkBranch = apkVersionBranch(alpineVersion)
-        val dnsConfig = dnsConfigBlock(dnsServers).prependIndent("                ")
+        val dnsConfig = dnsConfigBlock(dnsServers)
 
         return """
             set +e

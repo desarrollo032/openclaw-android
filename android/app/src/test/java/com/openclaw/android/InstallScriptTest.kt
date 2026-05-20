@@ -69,6 +69,7 @@ class InstallScriptTest {
         )
 
         scripts.forEach { script ->
+            script.shouldContain("cat > /etc/resolv.conf << 'DNSEOF'\nnameserver 10.10.0.53")
             script.shouldContain("nameserver 10.10.0.53")
             script.shouldContain("nameserver 192.168.100.1")
             script.shouldNotContain("nameserver 1.1.1.1")
