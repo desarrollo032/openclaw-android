@@ -6,12 +6,20 @@ on:
   push:
     branches: [main]
     paths:
-      - "android/**"
+      - "app/**"
+      - "www/**"
+      - "gradle/**"
+      - "settings.gradle.kts"
+      - "gradle.properties"
       - ".github/workflows/android-build.yml"
   pull_request:
     branches: [main]
     paths:
-      - "android/**"
+      - "app/**"
+      - "www/**"
+      - "gradle/**"
+      - "settings.gradle.kts"
+      - "gradle.properties"
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
 
@@ -21,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: android/www
+        working-directory: www
     steps:
       - uses: actions/checkout@v4
 
@@ -29,7 +37,7 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: android/www/package-lock.json
+          cache-dependency-path: www/package-lock.json
 
       - run: npm ci
       - run: npm run build
@@ -38,16 +46,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: www-zip
-          path: android/www/www.zip
+          path: www/www.zip
           if-no-files-found: error
 
   build-apk:
     name: Build APK
     runs-on: ubuntu-latest
     needs: build-www
-    defaults:
-      run:
-        working-directory: android
     steps:
       - uses: actions/checkout@v4
 
@@ -60,10 +65,10 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-          cache-dependency-path: android/www/package-lock.json
+          cache-dependency-path: www/package-lock.json
 
       - name: Install npm dependencies
-        working-directory: android/www
+        working-directory: www
         run: npm ci
 
       - uses: android-actions/setup-android@v4
@@ -80,7 +85,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('android/**/*.gradle*', 'android/gradle/libs.versions.toml') }}
+          key: gradle-${{ hashFiles('**/*.gradle*', 'settings.gradle.kts', 'gradle.properties') }}
           restore-keys: gradle-
 
       - name: Grant execute permission for gradlew
@@ -104,9 +109,9 @@ jobs:
           # Try to find and copy to a flat location
           APK=$(find . -name '*.apk' -type f 2>/dev/null | head -1)
           if [ -n "$APK" ]; then
-            mkdir -p ../apk-out
-            cp "$APK" ../apk-out/app-debug.apk
-            echo "Copied $APK to ../apk-out/app-debug.apk"
+            mkdir -p apk-out
+            cp "$APK" apk-out/app-debug.apk
+            echo "Copied $APK to apk-out/app-debug.apk"
           else
             echo "WARNING: No APK found!"
           fi

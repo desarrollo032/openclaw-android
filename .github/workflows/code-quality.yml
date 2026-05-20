@@ -8,7 +8,6 @@ on:
 
 jobs:
 
-
   markdownlint:
     name: Markdown Lint
     runs-on: ubuntu-latest
@@ -23,15 +22,12 @@ jobs:
         run: npm install -g markdownlint-cli2
 
       - name: Run markdownlint
-        run: markdownlint-cli2 '.github/**/*.md' 'docs/**/*.md' '!node_modules' '!android/www/node_modules' '!android/www/dist' '!android/app/build'
+        run: markdownlint-cli2 '.github/**/*.md' 'docs/**/*.md' '!node_modules' '!www/node_modules' '!www/dist' '!app/build'
 
 
   kotlin-lint:
     name: Kotlin Lint
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
     steps:
       - uses: actions/checkout@v4
 
@@ -54,7 +50,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('android/**/*.gradle*', 'android/gradle/libs.versions.toml') }}
+          key: gradle-${{ hashFiles('**/*.gradle*', 'settings.gradle.kts', 'gradle.properties') }}
           restore-keys: gradle-
 
       - name: Grant execute permission for gradlew
@@ -80,9 +76,6 @@ jobs:
   unit-tests:
     name: Unit Tests
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
     steps:
       - uses: actions/checkout@v4
 
@@ -97,7 +90,7 @@ jobs:
         with:
           node-version: '22'
           cache: 'npm'
-          cache-dependency-path: android/www/package-lock.json
+          cache-dependency-path: www/package-lock.json
 
       - name: Install Android SDK 35
         run: |
@@ -111,7 +104,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('android/**/*.gradle*', 'android/gradle/libs.versions.toml') }}
+          key: gradle-${{ hashFiles('**/*.gradle*', 'settings.gradle.kts', 'gradle.properties') }}
           restore-keys: gradle-
 
       - name: Grant execute permission for gradlew
