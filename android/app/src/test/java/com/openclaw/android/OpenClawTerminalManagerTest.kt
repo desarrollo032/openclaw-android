@@ -3,6 +3,9 @@ package com.openclaw.android
 import com.openclaw.android.proot.OpenClawProot
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import java.io.File
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,6 +51,35 @@ class OpenClawTerminalManagerTest {
         cmd.shouldContain("--change-id=0:0")
         cmd.shouldContain("/bin/sh")
         cmd.shouldContain("-i")
+    }
+
+    @Test
+    fun `proot writes resolv conf with supplied dns servers`() {
+        val context = RuntimeEnvironment.getApplication()
+        val proot = OpenClawProot(context)
+
+        proot.updateResolvConf(listOf("10.10.0.53", "192.168.100.1"))
+
+        val resolvConf = File(proot.rootfs, "etc/resolv.conf").readText()
+        resolvConf.shouldContain("nameserver 10.10.0.53")
+        resolvConf.shouldContain("nameserver 192.168.100.1")
+        resolvConf.shouldNotContain("nameserver 1.1.1.1")
+    }
+
+    @Test
+    fun `building a terminal shell command refreshes resolv conf`() {
+        val context = RuntimeEnvironment.getApplication()
+        val proot = OpenClawProot(context, dnsProvider = { listOf("172.16.0.53") })
+        val resolv = File(proot.rootfs, "etc/resolv.conf")
+        resolv.parentFile?.mkdirs()
+        resolv.writeText("nameserver 203.0.113.99\n")
+
+        proot.buildShellCommand()
+
+        val resolvConf = resolv.readText()
+        resolvConf.shouldContain("nameserver 172.16.0.53")
+        resolvConf.shouldContain("options timeout:2 attempts:3 rotate")
+        resolvConf.shouldNotContain("nameserver 203.0.113.99")
     }
 
     @Test

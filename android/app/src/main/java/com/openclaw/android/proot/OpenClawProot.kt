@@ -1,6 +1,7 @@
 package com.openclaw.android.proot
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.util.Log as AndroidLog
 import com.openclaw.android.OpenClawLogger
 import com.openclaw.android.deleteRecursivelySafe
@@ -37,7 +38,10 @@ import java.util.concurrent.TimeUnit
  *   nativeLibraryDir/libproot.so        ← binario proot estático (~213 KB)
  *   nativeLibraryDir/libproot_loader.so ← loader desacoplado (~5.5 KB)
  */
-class OpenClawProot(private val context: Context) {
+class OpenClawProot(
+    private val context: Context,
+    private val dnsProvider: (() -> List<String>)? = null
+) {
 
     companion object {
         const val TAG = "OpenClawProot"
@@ -50,6 +54,9 @@ class OpenClawProot(private val context: Context) {
             "usr/local/lib/node_modules/openclaw/openclaw.mjs",
             "usr/lib/node_modules/openclaw/openclaw.mjs"
         )
+
+        private const val RESOLV_OPTIONS = "options timeout:2 attempts:3 rotate"
+        private val DNS_SERVER_PATTERN = Regex("^[0-9A-Fa-f:.%]+$")
     }
 
     // ── Rutas en el host Android ─────────────────────────────────────────────
@@ -119,7 +126,10 @@ class OpenClawProot(private val context: Context) {
         if (!runSanityCheck(onProgress, onError)) return false
 
         // Generar y ejecutar script
-        val script = InstallScript.generate(openclawChannel = channel)
+        val script = InstallScript.generate(
+            openclawChannel = channel,
+            dnsServers = getSystemDnsServers()
+        )
         var lastErrorLine = "Error sin diagnóstico de paso"
 
         val code = runInProot(
@@ -239,6 +249,7 @@ class OpenClawProot(private val context: Context) {
 
         File(rootfs, "root").mkdirs()
         File(rootfs, ".l2s").mkdirs()
+        updateResolvConf()
 
         val args = mutableListOf<String>().apply {
             add(proot)
@@ -285,21 +296,24 @@ class OpenClawProot(private val context: Context) {
     // ── Terminal PTY ─────────────────────────────────────────────────────────
 
     /** Argumentos para construir un `TerminalSession`. */
-    fun buildShellCommand(): Array<String> = arrayOf(
-        proot,
-        "--link2symlink",
-        "--change-id=0:0",
-        "--rootfs=${rootfs.canonicalPath}",
-        "--bind=/proc",
-        "--bind=/dev",
-        "--bind=/sys",
-        "--bind=/dev/urandom",
-        "--bind=${filesDir.canonicalPath}:/data",
-        "--bind=${prootTmpDir.canonicalPath}:/tmp",
-        "--cwd=/root",
-        "/bin/sh",
-        "-i"
-    )
+    fun buildShellCommand(): Array<String> {
+        updateResolvConf()
+        return arrayOf(
+            proot,
+            "--link2symlink",
+            "--change-id=0:0",
+            "--rootfs=${rootfs.canonicalPath}",
+            "--bind=/proc",
+            "--bind=/dev",
+            "--bind=/sys",
+            "--bind=/dev/urandom",
+            "--bind=${filesDir.canonicalPath}:/data",
+            "--bind=${prootTmpDir.canonicalPath}:/tmp",
+            "--cwd=/root",
+            "/bin/sh",
+            "-i"
+        )
+    }
 
     /** Environment array (formato KEY=VALUE) para el terminal interactivo. */
     fun buildShellEnv(): Array<String> = arrayOf(
@@ -346,6 +360,48 @@ class OpenClawProot(private val context: Context) {
         File(rootfs, ".l2s").mkdirs()
     }
 
+    fun getSystemDnsServers(): List<String> {
+        dnsProvider?.let { provider ->
+            return normalizeDnsServers(provider())
+        }
+
+        return try {
+            val connectivityManager =
+                context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val activeNetwork = connectivityManager?.activeNetwork
+            val linkProperties = activeNetwork?.let { connectivityManager.getLinkProperties(it) }
+            normalizeDnsServers(
+                linkProperties
+                    ?.dnsServers
+                    .orEmpty()
+                    .mapNotNull { it.hostAddress }
+            )
+        } catch (e: Exception) {
+            AndroidLog.w(TAG, "No se pudieron leer DNS del sistema Android: ${e.message}")
+            emptyList()
+        }
+    }
+
+    fun updateResolvConf(dnsServers: List<String> = getSystemDnsServers()) {
+        val normalizedDns = normalizeDnsServers(dnsServers)
+        val resolv = File(rootfs, "etc/resolv.conf")
+        resolv.parentFile?.mkdirs()
+
+        if (normalizedDns.isEmpty()) {
+            if (!resolv.exists()) {
+                resolv.writeText("# Android no entrego DNS para la red activa\n$RESOLV_OPTIONS\n")
+            }
+            AndroidLog.w(TAG, "Sin DNS dinamicos del sistema; se conserva /etc/resolv.conf")
+            return
+        }
+
+        val content = buildResolvConf(normalizedDns)
+        if (!resolv.exists() || resolv.readText() != content) {
+            resolv.writeText(content)
+            AndroidLog.i(TAG, "/etc/resolv.conf actualizado con DNS del sistema Android")
+        }
+    }
+
     // ── Helpers privados ─────────────────────────────────────────────────────
 
     private fun verifyProotReadiness(onError: (String) -> Unit): Boolean {
@@ -370,13 +426,7 @@ class OpenClawProot(private val context: Context) {
     }
 
     private fun configureAlpineForInstall() {
-        // DNS
-        val resolv = File(rootfs, "etc/resolv.conf")
-        if (!resolv.exists() || resolv.readText().isBlank()) {
-            resolv.parentFile?.mkdirs()
-            resolv.writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\nnameserver 208.67.222.222\nnameserver 9.9.9.9\n")
-            AndroidLog.i(TAG, "resolv.conf re-escrito antes de instalar")
-        }
+        updateResolvConf()
 
         // Repositorios APK
         val apkVersionBranch = AlpineDownloader.ALPINE_BRANCH
@@ -429,5 +479,16 @@ class OpenClawProot(private val context: Context) {
     private fun log(msg: String) {
         OpenClawLogger.init(context)
         OpenClawLogger.log(TAG, msg)
+    }
+
+    private fun normalizeDnsServers(dnsServers: List<String>): List<String> =
+        dnsServers
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && DNS_SERVER_PATTERN.matches(it) }
+            .distinct()
+
+    private fun buildResolvConf(dnsServers: List<String>): String = buildString {
+        dnsServers.forEach { append("nameserver ").append(it).append('\n') }
+        append(RESOLV_OPTIONS).append('\n')
     }
 }

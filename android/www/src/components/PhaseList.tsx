@@ -1,6 +1,7 @@
 /**
  * PhaseList
- * Lista de fases con iconos de estado y botón de "Saltar" para fases opcionales con error.
+ * Lista de fases con iconos de estado y botón "Saltar" para fases opcionales con error.
+ * Alineado con PhaseStateLabel de types.ts: 'pending' | 'running' | 'done' | 'skipped' | 'error'
  */
 
 import {
@@ -33,21 +34,20 @@ function PhaseRow({ phase, onSkip, installing }: {
   installing?: boolean;
 }) {
   let icon: React.ReactNode;
-  let titleClass = 'text-text-secondary';
-  const rowBorder = 'border-glass-border';
+  let titleClass = 'text-text-muted';
 
   switch (phase.state) {
     case 'running':
       icon = <Loader2 size={13} className="text-accent animate-spin shrink-0 mt-0.5" />;
-      titleClass = 'text-text-primary';
+      titleClass = 'text-text-primary font-medium';
       break;
     case 'done':
       icon = <Check size={13} className="text-green shrink-0 mt-0.5" />;
-      titleClass = 'text-text-primary';
+      titleClass = 'text-text-secondary';
       break;
     case 'skipped':
       icon = <Check size={13} className="text-text-muted shrink-0 mt-0.5" />;
-      titleClass = 'text-text-secondary/60';
+      titleClass = 'text-text-muted line-through';
       break;
     case 'error':
       icon = <XCircle size={13} className="text-red shrink-0 mt-0.5" />;
@@ -59,11 +59,16 @@ function PhaseRow({ phase, onSkip, installing }: {
   }
 
   return (
-    <div className={`flex items-start gap-2 px-2 py-1.5 rounded-lg border ${rowBorder}`}>
+    <div className={`flex items-start gap-2 px-2 py-1.5 rounded-lg border border-glass-border transition-colors ${
+      phase.state === 'running' ? 'bg-accent/5 border-accent/20' :
+      phase.state === 'error' ? 'bg-red-soft border-red/20' :
+      phase.state === 'done' || phase.state === 'skipped' ? 'bg-glass-bg/50' :
+      'bg-transparent'
+    }`}>
       {icon}
       <div className="flex-1 min-w-0">
-        <div className={`text-[11px] font-medium ${titleClass}`}>{phase.label}</div>
-        {phase.message && (
+        <div className={`text-[11px] ${titleClass}`}>{phase.label}</div>
+        {phase.message && phase.state !== 'pending' && (
           <div className="text-[10px] text-text-muted truncate mt-0.5">{phase.message}</div>
         )}
       </div>

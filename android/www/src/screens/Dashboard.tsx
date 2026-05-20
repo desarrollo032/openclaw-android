@@ -99,7 +99,7 @@ export function Dashboard() {
     const nodeDisplay = info.nodeVersion && info.nodeVersion !== "unknown" ? info.nodeVersion : info.alpineReady ? "reintentando..." : "instalando..."
     const ocDisplay = info.openclawVersion && info.openclawVersion !== "unknown" ? info.openclawVersion : info.alpineReady ? "desconocido" : "instalando..."
     setNodeVer(nodeDisplay)
-    setNpmVer(info.npmVersion && info.npmVersion !== "unknown" ? info.npmVersion : "no incluido")
+    setNpmVer(info.npmVersion && info.npmVersion !== 'unknown' ? info.npmVersion : null)
     setOcVer(ocDisplay)
     setGitVer(info.gitVersion || "no incluido")
   }, [getBridgeSystemInfo])
@@ -128,7 +128,7 @@ export function Dashboard() {
 
   const envTools = [
     { label: "Node.js",  value: nodeVer,          color: "#6c5ce7" },
-    { label: "npm",      value: npmVer === "no incluido" ? "—" : npmVer, color: "#ff4757" },
+    { label: "npm",      value: npmVer,          color: "#ff4757" },
     { label: "git",      value: gitVer === "no incluido" ? "—" : gitVer, color: "#00cec9" },
     { label: "openclaw", value: ocVer,            color: "#ffa502" },
   ]

@@ -19,10 +19,42 @@ object BaseInstallScript {
     private fun apkVersionBranch(alpineVersion: String): String =
         "v" + alpineVersion.substringBeforeLast('.')
 
+    private val dnsServerPattern = Regex("^[0-9A-Fa-f:.%]+$")
+
+    private fun normalizeDnsServers(dnsServers: List<String>): List<String> =
+        dnsServers
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && dnsServerPattern.matches(it) }
+            .distinct()
+
+    private fun dnsConfigBlock(dnsServers: List<String>): String {
+        val normalizedDns = normalizeDnsServers(dnsServers)
+        if (normalizedDns.isEmpty()) {
+            return """
+                if [ ! -s /etc/resolv.conf ] || ! grep -q '^nameserver ' /etc/resolv.conf; then
+                    cat > /etc/resolv.conf << 'DNSEOF'
+                # Android no entrego DNS para la red activa
+                options timeout:2 attempts:3 rotate
+                DNSEOF
+                fi
+            """.trimIndent()
+        }
+
+        val nameservers = normalizedDns.joinToString("\n") { "nameserver $it" }
+        return """
+            cat > /etc/resolv.conf << 'DNSEOF'
+            $nameservers
+            options timeout:2 attempts:3 rotate
+            DNSEOF
+        """.trimIndent()
+    }
+
     fun generate(
-        alpineVersion: String = AlpineDownloader.ALPINE_VERSION
+        alpineVersion: String = AlpineDownloader.ALPINE_VERSION,
+        dnsServers: List<String> = emptyList()
     ): String {
         val apkBranch = apkVersionBranch(alpineVersion)
+        val dnsConfig = dnsConfigBlock(dnsServers).prependIndent("                ")
 
         return """
             set +e
@@ -58,12 +90,7 @@ object BaseInstallScript {
 
             configure_dns() {
                 mkdir -p /etc /etc/apk /etc/ssl/certs /var/cache/apk /tmp /var/tmp /run
-                cat > /etc/resolv.conf << 'DNSEOF'
-            nameserver 1.1.1.1
-            nameserver 8.8.8.8
-            nameserver 9.9.9.9
-            options timeout:2 attempts:3 rotate
-            DNSEOF
+__DNS_CONFIG_BLOCK__
                 cat > /etc/hosts << 'HOSTSEOF'
             127.0.0.1 localhost localhost.localdomain
             ::1 localhost ip6-localhost ip6-loopback
@@ -128,35 +155,7 @@ object BaseInstallScript {
                 return 0
             }
 
-            download_file() {
-                url="@@1"
-                out="@@2"
-                rm -f "@@out"
-                if command -v curl >/dev/null 2>&1; then
-                    run_log curl -4 -fL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 600 "@@url" -o "@@out" && return 0
-                    run_log curl -4 -fkL --retry 3 --retry-delay 2 --connect-timeout 20 --max-time 600 "@@url" -o "@@out" && return 0
-                fi
-                if command -v wget >/dev/null 2>&1; then
-                    run_log wget -4 -O "@@out" "@@url" >/dev/null 2>&1 || run_log wget -O "@@out" "@@url" && return 0
-                    run_log wget -4 --no-check-certificate -O "@@out" "@@url" >/dev/null 2>&1 || run_log wget --no-check-certificate -O "@@out" "@@url" && return 0
-                fi
-                return 1
-            }
 
-            xz_works() {
-                command -v xz >/dev/null 2>&1 || return 1
-                echo "" | xz -z -c >/dev/null 2>&1 || return 1
-                return 0
-            }
-
-            verify_sha() {
-                sums="@@1"
-                file="@@2"
-                name="@@3"
-                expected="@@(grep -F " @@name" "@@sums" 2>/dev/null | awk '{print @@1}' | head -n 1)"
-                actual="@@(sha256sum "@@file" 2>/dev/null | awk '{print @@1}')"
-                [ -n "@@expected" ] && [ "@@expected" = "@@actual" ]
-            }
 
             # ── Environment setup (shared by Group 2 & 3) ─────────────────────
 
@@ -199,8 +198,8 @@ object BaseInstallScript {
             # NOTA: NO usar --require en NODE_OPTIONS. Node.js v22 ARM64 musl
             # llama a process.cwd() durante _preloadModules ANTES de que el
             # wrappedCwd nativo pueda atrapar ENOSYS, causando crash.
-            # La defensa contra ENOSYS:uv_cwd es el wrapper shell de node
-            # (write_node_wrapper_script) que exporta PWD antes del exec.
+            # La defensa contra ENOSYS:uv_cwd se mantiene en proot-cwd-fix.cjs
+            # y en el PWD exportado por el entorno de shell.
             ENVEOF
                 cat > /usr/local/etc/npmrc << 'NPMEOF'
             prefix=/usr/local
@@ -296,6 +295,8 @@ object BaseInstallScript {
             write_node_env
 
             echo "GROUP1_DONE"
-        """.trimIndent().replace("@@", "$")
+        """.trimIndent()
+            .replace("__DNS_CONFIG_BLOCK__", dnsConfig)
+            .replace("@@", "$")
     }
 }

@@ -7,7 +7,7 @@ import java.util.Properties
 
 // ── Versioning
 val defaultVersionCode = 1
-val defaultVersionName = "1.6-dev"
+val defaultVersionName = "1.7-dev"
 
 val versionPropsFile = file("${rootProject.projectDir}/version.properties")
 val versionProps = Properties().apply {

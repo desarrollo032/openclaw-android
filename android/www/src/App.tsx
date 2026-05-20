@@ -40,6 +40,24 @@ function useTheme() {
     if (meta) meta.setAttribute('content', isDark ? '#09090b' : '#f5f5f0')
   }, [theme])
 
+  useEffect(() => {
+    const handleSystemTheme = (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      const data = typeof detail === 'string'
+        ? (() => { try { return JSON.parse(detail) } catch { return null } })()
+        : (detail as { theme?: 'dark' | 'light' })
+      if (data?.theme === 'dark' || data?.theme === 'light') {
+        setTheme(data.theme)
+      }
+    }
+    window.addEventListener('android:onThemeChanged', handleSystemTheme)
+    window.addEventListener('onThemeChanged', handleSystemTheme)
+    return () => {
+      window.removeEventListener('android:onThemeChanged', handleSystemTheme)
+      window.removeEventListener('onThemeChanged', handleSystemTheme)
+    }
+  }, [])
+
   const toggle = () => setTheme(t => t === 'dark' ? 'light' : 'dark')
   return { theme, toggle }
 }

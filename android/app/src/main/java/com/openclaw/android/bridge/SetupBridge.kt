@@ -4,6 +4,7 @@ import android.util.Log
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
+import com.openclaw.android.App
 import com.openclaw.android.OpenClawConstants
 import com.openclaw.android.OpenClawInstaller
 import com.openclaw.android.OpenClawLogger
@@ -238,7 +239,7 @@ class SetupBridge(
     @JavascriptInterface
     fun installPlatform(id: String) {
         logBridgeCall("installPlatform", id)
-        scope.launch(Dispatchers.IO) {
+        App.applicationScope.launch(Dispatchers.IO) {
             OpenClawInstaller.runPlatformInstall(
                 activity,
                 platformIds = setOf(id),
@@ -254,7 +255,7 @@ class SetupBridge(
         logBridgeCall("startSetup", channel)
         // El usuario pidió instalar: revertir bypass si estaba activo.
         runCatching { OpenClawInstaller.setInstallBypassed(activity, false) }
-        scope.launch(Dispatchers.IO) {
+        App.applicationScope.launch(Dispatchers.IO) {
             OpenClawInstaller.runSetup(
                 activity,
                 channel,
@@ -291,7 +292,7 @@ class SetupBridge(
     fun reinstallAlpine(channel: String) {
         logBridgeCall("reinstallAlpine", channel)
         runCatching { OpenClawInstaller.setInstallBypassed(activity, false) }
-        scope.launch(Dispatchers.IO) {
+        App.applicationScope.launch(Dispatchers.IO) {
             try {
                 val proot = OpenClawProot(activity)
                 emitInstallProgress("Eliminando Alpine anterior...")

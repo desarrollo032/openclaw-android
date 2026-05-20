@@ -7,6 +7,7 @@ import java.io.FileWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * OpenClawLogger — Logger persistente con rotación de archivos.
@@ -26,6 +27,10 @@ object OpenClawLogger {
     private const val CHUNK_LINES   = 8192               // buffer de readLines
 
     private val ISO = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS", Locale.US)
+
+    // Buffer circular en memoria para lectura rápida sin I/O en peticiones frecuentes
+    private val memoryBuffer = ConcurrentLinkedQueue<String>()
+    private const val MAX_MEMORY_LINES = 500
 
     // Token sensible actual — nunca lo logueamos
     @Volatile private var sensitiveToken: String? = null
@@ -93,6 +98,12 @@ object OpenClawLogger {
                 val ts   = ISO.format(Date())
                 val line = "[$ts] [$tag] $safe\n"
                 FileWriter(logFile, true).use { it.write(line) }
+
+                // Agregar al buffer de memoria (sin el salto de línea al final)
+                memoryBuffer.add("[$ts] [$tag] $safe")
+                while (memoryBuffer.size > MAX_MEMORY_LINES) {
+                    memoryBuffer.poll()
+                }
             } catch (e: Exception) {
                 Log.w("OpenClawLogger", "Failed to write log: ${e.message}")
             }
@@ -107,15 +118,31 @@ object OpenClawLogger {
      */
     fun getRecentLogs(lines: Int = 100): String {
         val ctx = appContext ?: return "(Logger no inicializado)"
+        
+        // Primero intentar retornar desde el buffer de memoria si tiene suficientes líneas
+        val memList = memoryBuffer.toList()
+        if (memList.size >= lines) {
+            return memList.takeLast(lines).joinToString("\n")
+        }
+
+        // Fallback al disco si no hay suficientes líneas en el buffer
         return synchronized(this) {
             try {
                 val logFile = File(File(ctx.filesDir, LOG_DIR), LOG_FILE)
-                if (!logFile.exists()) return@synchronized "(sin logs aún)"
-                val all = logFile.readLines()
-                if (all.size <= lines) all.joinToString("\n")
-                else all.takeLast(lines).joinToString("\n")
+                if (!logFile.exists()) {
+                    if (memList.isNotEmpty()) memList.joinToString("\n") else "(sin logs aún)"
+                } else {
+                    val all = logFile.readLines()
+                    // Repoblar el memoryBuffer para futuras llamadas rápidas
+                    if (memoryBuffer.isEmpty()) {
+                        all.takeLast(MAX_MEMORY_LINES).forEach { memoryBuffer.add(it) }
+                    }
+                    if (all.size <= lines) all.joinToString("\n")
+                    else all.takeLast(lines).joinToString("\n")
+                }
             } catch (e: Exception) {
-                "(error leyendo logs: ${e.message})"
+                if (memList.isNotEmpty()) memList.takeLast(lines).joinToString("\n")
+                else "(error leyendo logs: ${e.message})"
             }
         }
     }
@@ -145,6 +172,7 @@ object OpenClawLogger {
         val ctx = appContext ?: return
         synchronized(this) {
             try {
+                memoryBuffer.clear()
                 val logDir = File(ctx.filesDir, LOG_DIR)
                 File(logDir, LOG_FILE).delete()
                 File(logDir, LOG_BAK).delete()

@@ -41,7 +41,7 @@ object FrameworkInstallScript {
                 phase_start nodejs "Instalando Node.js y npm desde Alpine apk"
                 . /etc/profile.d/openclaw-node.sh 2>/dev/null || true
 
-                if apk add --no-cache nodejs npm; then
+                if apk add --no-progress --no-cache nodejs npm; then
                     node --version >/dev/null 2>&1 || { phase_err nodejs "node no responde tras apk"; exit 1; }
                     npm  --version >/dev/null 2>&1 || { phase_err npm   "npm no responde tras apk";  exit 1; }
                     phase_ok nodejs "Node.js @@(node --version) instalado vía apk"
@@ -57,7 +57,7 @@ object FrameworkInstallScript {
                 phase_skip pnpm "pnpm ya instalado"
             else
                 phase_start pnpm "Instalando pnpm@latest-11"
-                npm install -g pnpm@latest-11 --no-audit --no-fund --no-update-notifier
+                npm install -g pnpm@latest-11 --no-audit --no-fund
                 pnpm --version >/dev/null 2>&1 || { phase_err pnpm "pnpm no responde"; exit 1; }
                 phase_ok pnpm "pnpm @@(pnpm --version) instalado"
             fi

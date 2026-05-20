@@ -57,7 +57,7 @@ export function InstallationCard() {
       } else {
         // Fallback: from group status
         setPlatforms([
-          { id: 'openclaw', name: 'OpenClaw Core', installed: raw?.isComplete === 'COMPLETED', recommended: true },
+          { id: 'openclaw', name: 'OpenClaw Core', installed: raw?.isComplete === 'COMPLETE', recommended: true },
         ]);
       }
     } catch { /* */ }
@@ -78,7 +78,7 @@ export function InstallationCard() {
 
   if (!bridge.isAvailable()) return null;
 
-  const isComplete = groupStatus?.isComplete === 'COMPLETED';
+  const isComplete = groupStatus?.isComplete === 'COMPLETE';
   const anyInstalled = platforms.some(p => p.installed);
   const allInstalled = platforms.length > 0 && platforms.every(p => p.installed);
 

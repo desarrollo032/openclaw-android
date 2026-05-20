@@ -103,7 +103,7 @@ class BaseEnvironmentInstaller(
             if (!runSanityCheck(onProgress, onError)) return false
 
             // Paso 4: Ejecutar script base dentro de proot
-            val script = BaseInstallScript.generate()
+            val script = BaseInstallScript.generate(dnsServers = proot.getSystemDnsServers())
             val scriptOk = executeBaseScript(script, onProgress, onError)
             if (!scriptOk) return false
 

@@ -1,6 +1,7 @@
 package com.openclaw.android
 
 import com.openclaw.android.installer.group1.BaseInstallScript
+import com.openclaw.android.installer.group2.FrameworkInstallScript
 import com.openclaw.android.proot.AlpineDownloader
 import com.openclaw.android.proot.InstallScript
 import io.kotest.matchers.shouldBe
@@ -46,8 +47,6 @@ class InstallScriptTest {
 
         // Always needed for proot compatibility
         script.shouldContain("proot-cwd-fix.cjs")
-        script.shouldContain("write_node_wrapper_script")
-        script.shouldContain("REAL_NODE_PLACEHOLDER")
     }
 
     @Test
@@ -55,10 +54,40 @@ class InstallScriptTest {
         val script = InstallScript.generate()
 
         script.shouldContain("mkdir -p /root/tmp /root/.openclaw /usr/local")
-        script.shouldContain("nameserver 1.1.1.1")
+        script.shouldContain("options timeout:2 attempts:3 rotate")
         script.shouldContain("/etc/apk/repositories")
         script.shouldContain("rm -rf /var/cache/apk")
         script.shouldContain("apk update")
+    }
+
+    @Test
+    fun `installer scripts write supplied system dns servers`() {
+        val dnsServers = listOf("10.10.0.53", "192.168.100.1")
+        val scripts = listOf(
+            InstallScript.generate(dnsServers = dnsServers),
+            BaseInstallScript.generate(dnsServers = dnsServers)
+        )
+
+        scripts.forEach { script ->
+            script.shouldContain("nameserver 10.10.0.53")
+            script.shouldContain("nameserver 192.168.100.1")
+            script.shouldNotContain("nameserver 1.1.1.1")
+            script.shouldNotContain("nameserver 8.8.8.8")
+            script.shouldNotContain("nameserver 9.9.9.9")
+        }
+    }
+
+    @Test
+    fun `node installers disable apk progress output`() {
+        val scripts = listOf(
+            InstallScript.generate(),
+            FrameworkInstallScript.generate()
+        )
+
+        scripts.forEach { script ->
+            script.shouldContain("apk add --no-progress --no-cache nodejs npm")
+            script.shouldNotContain("apk add --no-cache nodejs npm")
+        }
     }
 
     @Test

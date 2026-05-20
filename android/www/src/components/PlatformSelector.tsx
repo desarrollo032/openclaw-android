@@ -1,7 +1,8 @@
 /**
  * PlatformSelector
  * Selector de plataformas para el Grupo 3 (opcional).
- * Muestra tarjetas individuales con botón Instalar / Skip.
+ * Usa PlatformInfo de types.ts: { id, name, description?, installed, recommended? }
+ * onInstall recibe el id (string) — compatible con usePlatforms.install(id)
  */
 
 import { useState } from 'react';
@@ -10,9 +11,9 @@ import {
   Loader2,
   SkipForward,
   Star,
-  Wrench,
-  ArrowRight,
   Package,
+  ArrowRight,
+  Wrench,
 } from 'lucide-react';
 import type { PlatformInfo } from '../installer/types';
 
@@ -43,12 +44,10 @@ export function PlatformSelector({
 
   return (
     <div className="space-y-3">
-      <div className="text-center mb-2">
-        <p className="text-[12px] text-text-muted">
-          Selecciona las plataformas que deseas instalar sobre el entorno preparado.
-          Esta fase es opcional — puedes omitirla e instalar más tarde.
-        </p>
-      </div>
+      <p className="text-[12px] text-text-muted leading-relaxed text-center">
+        Selecciona las plataformas que deseas instalar sobre el entorno preparado.
+        Esta fase es <span className="text-amber-400 font-medium">opcional</span> — puedes omitirla e instalar más tarde.
+      </p>
 
       {/* Platform cards */}
       <div className="space-y-2">
@@ -59,7 +58,11 @@ export function PlatformSelector({
           return (
             <div
               key={p.id}
-              className="flex items-center gap-3 px-4 py-3 rounded-xl bg-glass-bg border border-glass-border"
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl border transition-all ${
+                p.installed
+                  ? 'border-green/30 bg-green-soft/30'
+                  : 'border-glass-border bg-glass-bg'
+              }`}
             >
               <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
                 p.installed ? 'bg-green-soft' : 'bg-accent-soft'
@@ -67,9 +70,9 @@ export function PlatformSelector({
                 <Icon size={18} className={p.installed ? 'text-green' : 'text-accent'} />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-sm font-semibold text-text-primary">{p.name}</span>
-                  {p.recommended && (
+                  {p.recommended && !p.installed && (
                     <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-accent-soft text-accent font-medium">
                       Recomendado
                     </span>
@@ -89,6 +92,7 @@ export function PlatformSelector({
                 ) : (
                   <button
                     onClick={() => onInstall(p.id)}
+                    disabled={!!installing}
                     className="btn btn-primary text-[11px] px-3 py-1.5"
                   >
                     <Wrench size={11} />
@@ -109,44 +113,34 @@ export function PlatformSelector({
       )}
 
       {/* Actions */}
-      <div className="flex gap-2 pt-2">
-        <button
-          onClick={allInstalled ? onContinue : () => {
-            if (!confirmSkip && !anyInstalled) {
-              setConfirmSkip(true);
-            } else {
-              onSkip();
-            }
-          }}
-          className={`flex-1 btn text-xs py-2 ${
-            allInstalled ? 'btn-primary' : 'btn-ghost'
-          }`}
-        >
-          {allInstalled ? (
-            <>
-              <Check size={13} />
-              Continuar al Dashboard
-            </>
-          ) : confirmSkip ? (
-            <>
-              <SkipForward size={13} />
-              Confirmar y saltar
-            </>
-          ) : (
-            <>
-              <SkipForward size={13} />
-              Saltar esta fase
-            </>
-          )}
-        </button>
-        {anyInstalled && !allInstalled && (
-          <button
-            onClick={onContinue}
-            className="flex-1 btn btn-primary text-xs py-2"
-          >
+      <div className="flex gap-2 pt-1">
+        {allInstalled ? (
+          <button onClick={onContinue} className="flex-1 btn btn-primary text-xs py-2.5">
             <ArrowRight size={13} />
-            Continuar
+            Continuar al Dashboard
           </button>
+        ) : (
+          <>
+            <button
+              onClick={() => {
+                if (!confirmSkip && !anyInstalled) {
+                  setConfirmSkip(true);
+                } else {
+                  onSkip();
+                }
+              }}
+              className="flex-1 btn btn-ghost text-xs py-2"
+            >
+              <SkipForward size={13} />
+              {confirmSkip ? 'Confirmar y saltar' : 'Saltar esta fase'}
+            </button>
+            {anyInstalled && (
+              <button onClick={onContinue} className="flex-1 btn btn-primary text-xs py-2">
+                <ArrowRight size={13} />
+                Continuar
+              </button>
+            )}
+          </>
         )}
       </div>
     </div>

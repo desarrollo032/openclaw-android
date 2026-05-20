@@ -96,6 +96,15 @@ class OpenClawDashboardActivity : AppCompatActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val uiMode = newConfig.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+        val isDark = uiMode == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val theme = if (isDark) "dark" else "light"
+        androidBridge?.notifyReact("onThemeChanged", JSONObject().apply { put("theme", theme) }.toString())
+        Log.i(TAG, "System theme changed to $theme - notified frontend")
+    }
+
     /**
      * Verifica y solicita permiso de notificaciones si es necesario
      */
@@ -155,6 +164,8 @@ class OpenClawDashboardActivity : AppCompatActivity() {
         binding.webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
+            allowFileAccess = false
+            allowContentAccess = false
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         }

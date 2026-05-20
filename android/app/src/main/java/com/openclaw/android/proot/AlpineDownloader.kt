@@ -25,7 +25,7 @@ class AlpineDownloader(
         const val TAG = "AlpineDownloader"
 
         /** Version exacta del minirootfs Alpine aarch64 usado por instalaciones nuevas. */
-        const val ALPINE_VERSION = "3.22.4"
+        const val ALPINE_VERSION = "3.23.4"
 
         /** Rama estable de APK derivada de [ALPINE_VERSION], por ejemplo v3.23. */
         val ALPINE_BRANCH: String = "v" + ALPINE_VERSION.substringBeforeLast('.')
@@ -156,9 +156,7 @@ class AlpineDownloader(
 
         // Escribir proot-cwd-fix.cjs desde el host Android para que exista
         // antes de que cualquier proceso Node.js se ejecute dentro del proot.
-        // El shell wrapper de node (write_node_wrapper_script) exporta PWD como
-        // defensa principal, pero este fix es necesario para scripts que usen
-        // process.cwd() directamente o invoquen Node sin el wrapper.
+        // Este fix cubre scripts que usen process.cwd() directamente.
         val cwdFixDir = File(rootfs, "root/.openclaw")
         cwdFixDir.mkdirs()
         val cwdFixFile = File(cwdFixDir, "proot-cwd-fix.cjs")
@@ -185,11 +183,11 @@ class AlpineDownloader(
             onProgress("proot-cwd-fix.cjs instalado en rootfs")
         }
 
-        // DNS dentro del rootfs (Alpine no trae resolv.conf por defecto)
+        // OpenClawProot escribe /etc/resolv.conf con los DNS activos de Android.
         File(rootfs, "etc").mkdirs()
         val resolv = File(rootfs, "etc/resolv.conf")
         if (!resolv.exists() || resolv.readText().isBlank()) {
-            resolv.writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+            resolv.writeText("# DNS pendiente de sincronizar desde Android\noptions timeout:2 attempts:3 rotate\n")
         }
 
         // Aplicar +x a todos los binarios

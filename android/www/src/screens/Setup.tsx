@@ -1,29 +1,33 @@
 /**
  * Setup — Wizard de instalación en 3 pasos.
  *
- * Estructura:
- *   0 → Grupo 1 (Entorno base) + Grupo 2 (Frameworks)
- *   1 → Grupo 3 (Plataformas opcionales)
- *   2 → Listo / Dashboard
+ * Paso 0 → Grupo 1 (Entorno base Alpine) + Grupo 2 (Node.js + npm + pnpm via apk)
+ * Paso 1 → Grupo 3 (OpenClaw — opcional)
+ * Paso 2 → Listo / Dashboard
+ *
+ * Rediseño UI: cards colapsables por grupo, barra de progreso global,
+ * log viewer integrado, banner de éxito al completar G1+G2.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { bridge, on, off } from '../lib/bridge';
 import {
-  Check,
   Shield,
+  Check,
   Play,
   RefreshCw,
   SkipForward,
   AlertCircle,
+  ChevronRight,
   Terminal as TerminalIcon,
+  Layers,
+  FileText,
 } from 'lucide-react';
 import { GroupCard } from '../components/GroupCard';
-import { LogViewer } from '../components/LogViewer';
+import { LogViewer, type LogViewerRef } from '../components/LogViewer';
 import { PlatformSelector } from '../components/PlatformSelector';
 import { usePlatforms } from '../installer/usePlatforms';
 import type {
-  GroupStatus,
   PhaseInfo,
   InstallProgressEvent,
   SetupStatus,
@@ -33,21 +37,16 @@ interface Props {
   onComplete: () => void;
 }
 
-const STEPS = [
-  { key: 'install', label: 'Instalación', icon: Shield },
-  { key: 'platform', label: 'Plataforma', icon: TerminalIcon },
-  { key: 'done', label: 'Listo', icon: Check },
-];
-
+/* ── Fase labels: reflejan instalación nativa Alpine 3.23.4 ── */
 const PHASE_LABELS: Record<string, string> = {
-  dirs: 'Preparar directorios del entorno',
-  alpine: 'Descargar y extraer Alpine Linux',
+  dirs: 'Preparar directorios',
+  alpine: 'Descargar Alpine Linux',
   arch: 'Detectar arquitectura',
   apk_repos: 'Configurar repositorios apk',
-  apk_update: 'Refrescar índice de paquetes',
-  sys_deps: 'Dependencias mínimas (libstdc++, ca-certs, bash)',
-  nodejs: 'Instalar Node.js',
-  npm: 'Configurar npm',
+  apk_update: 'Actualizar índice de paquetes',
+  sys_deps: 'Instalar dependencias base',
+  nodejs: 'Instalar Node.js desde Alpine',
+  npm: 'Instalar npm desde Alpine',
   pnpm: 'Instalar pnpm',
   pnpm_env: 'Configurar entorno pnpm',
   versions: 'Verificar versiones',
@@ -61,13 +60,49 @@ const SKIPPABLE_PHASES = new Set([
   'versions', 'openclaw', 'onboard', 'verify',
 ]);
 
-const MAX_LOG_LINES = 60;
+/* ── Grupos de fases ── */
+const G1_PHASES = ['arch', 'apk_repos', 'apk_update', 'sys_deps'];
+const G2_PHASES = ['nodejs', 'npm', 'pnpm', 'pnpm_env', 'versions'];
+
+/* ── Steps del wizard ── */
+const STEPS = [
+  { key: 'install', label: 'Instalación', icon: Shield },
+  { key: 'platform', label: 'OpenClaw', icon: Layers },
+  { key: 'done', label: 'Listo', icon: Check },
+];
+
+/* ── Helper: estado de grupo desde fases ── */
+function computeGroupState(phases: PhaseInfo[]): {
+  isComplete: string;
+  percent: number;
+  done: number;
+  total: number;
+} {
+  const total = phases.length;
+  if (total === 0) return { isComplete: 'PENDING', percent: 0, done: 0, total: 0 };
+  const done = phases.filter(p => p.state === 'done' || p.state === 'skipped').length;
+  const hasError = phases.some(p => p.state === 'error');
+  const hasRunning = phases.some(p => p.state === 'running');
+  const percent = Math.round((done / total) * 100);
+
+  let isComplete = 'PENDING';
+  if (hasError) isComplete = 'ERROR';
+  else if (done === total) isComplete = 'COMPLETE';
+  else if (hasRunning || done > 0) isComplete = 'IN_PROGRESS';
+
+  return { isComplete, percent, done, total };
+}
 
 export function Setup({ onComplete }: Props) {
-  const { platforms, installing: platformInstalling, error: platformError, install: installPlatform, skipAll } =
-    usePlatforms();
+  const {
+    platforms,
+    installing: platformInstalling,
+    error: platformError,
+    install: installPlatform,
+    skipAll,
+  } = usePlatforms();
 
-  // ── Initial state from bridge ──
+  // ── Initial state ──
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(() => {
     if (!bridge.isAvailable()) return null;
     return bridge.callJson<SetupStatus>('getSetupStatus') ?? null;
@@ -84,15 +119,9 @@ export function Setup({ onComplete }: Props) {
     return map;
   });
 
-  const [group1Status, setGroup1Status] = useState<GroupStatus | null>(null);
-  const [group2Status, setGroup2Status] = useState<GroupStatus | null>(null);
-
   const [stepIdx, setStepIdx] = useState(() => {
     if (!bridge.isAvailable()) return 0;
     const s = bridge.callJson<SetupStatus>('getSetupStatus');
-    // Si G1+G2 están listos, el paso "base" está hecho:
-    //   - Si además ya hay una plataforma (G3), saltar al final.
-    //   - Si no, ir al selector de plataformas (paso 1).
     if (s?.frameworksReady || (s?.bootstrapInstalled && s?.alpineReady)) {
       if (s?.openclawInstalled) return 2;
       return 1;
@@ -104,13 +133,14 @@ export function Setup({ onComplete }: Props) {
   const [errorPhase, setErrorPhase] = useState<string | null>(null);
   const [animKey, setAnimKey] = useState(0);
   const [installing, setInstalling] = useState(false);
+  const logViewerRef = useRef<LogViewerRef | null>(null);
   const [activePhase, setActivePhase] = useState<string | null>(null);
-  const [logLines, setLogLines] = useState<string[]>([]);
+  const [hasLogs, setHasLogs] = useState(false);
+  const [showLogs, setShowLogs] = useState(false);
   const [channel, setChannel] = useState<'estable' | 'beta'>('estable');
   const [confirmedBypass, setConfirmedBypass] = useState(false);
 
   const installingRef = useRef(false);
-
   useEffect(() => { installingRef.current = installing; }, [installing]);
 
   const loading = bridge.isAvailable() && setupStatus === null && stepIdx === 0;
@@ -122,18 +152,6 @@ export function Setup({ onComplete }: Props) {
   const nextAnim = () => setAnimKey(k => k + 1);
 
   // ── Bridge helpers ──
-  const refreshGroupStatus = useCallback(() => {
-    if (!bridge.isAvailable()) return;
-    try {
-      const g1 = bridge.callJson<GroupStatus>('getGroup1Status');
-      if (g1) setGroup1Status(g1);
-    } catch { /* */ }
-    try {
-      const g2 = bridge.callJson<GroupStatus>('getGroup2Status');
-      if (g2) setGroup2Status(g2);
-    } catch { /* */ }
-  }, []);
-
   const refreshStatus = useCallback((): SetupStatus | null => {
     if (!bridge.isAvailable()) return null;
     const s = bridge.callJson<SetupStatus>('getSetupStatus');
@@ -155,23 +173,12 @@ export function Setup({ onComplete }: Props) {
     });
   }, []);
 
-  const appendLog = useCallback((line: string) => {
-    if (!line) return;
-    setLogLines(prev => {
-      const next = [...prev, line];
-      return next.length > MAX_LOG_LINES ? next.slice(next.length - MAX_LOG_LINES) : next;
-    });
-  }, []);
-
   // ── Poll while installing ──
   useEffect(() => {
-    if (stepIdx !== 0) return;
-    if (!installing) return;
+    if (stepIdx !== 0 || !installing) return;
     const id = setInterval(() => {
       const s = refreshStatus();
-      refreshGroupStatus();
       refreshCompletedPhases();
-      // G1+G2 listos = pasar a PlatformSelector (G3 lo decide el usuario).
       if (s?.frameworksReady || (s?.bootstrapInstalled && s?.alpineReady)) {
         setInstalling(false);
         setStepIdx(1);
@@ -180,7 +187,7 @@ export function Setup({ onComplete }: Props) {
       }
     }, 1500);
     return () => clearInterval(id);
-  }, [stepIdx, installing, refreshStatus, refreshGroupStatus, refreshCompletedPhases]);
+  }, [stepIdx, installing, refreshStatus, refreshCompletedPhases]);
 
   // ── Native events ──
   useEffect(() => {
@@ -188,19 +195,25 @@ export function Setup({ onComplete }: Props) {
 
     const hProgress = (data: unknown) => {
       const e = data as Partial<InstallProgressEvent>;
-      const line = e.logLine || e.message || '';
-      if (line) appendLog(line);
 
       if (e.phase) {
         setPhaseStatus(prev => {
           const next = { ...prev };
-          const existing = prev[e.phase!] ?? { key: e.phase!, state: 'pending' as const, message: '', completed: false };
+          const existing = prev[e.phase!] ?? {
+            key: e.phase!,
+            state: 'pending' as const,
+            message: '',
+            completed: false,
+          };
           let state = existing.state;
           const message = e.message || existing.message;
           switch (e.phaseStatus) {
             case 'start':
             case 'step':
-              state = existing.state === 'done' || existing.state === 'skipped' ? existing.state : 'running';
+              state =
+                existing.state === 'done' || existing.state === 'skipped'
+                  ? existing.state
+                  : 'running';
               setActivePhase(e.phase!);
               break;
             case 'skip':
@@ -215,12 +228,19 @@ export function Setup({ onComplete }: Props) {
               setErrorPhase(e.phase!);
               break;
           }
-          next[e.phase!] = { key: e.phase!, state, message: message || existing.message, completed: state === 'done' };
+          next[e.phase!] = {
+            key: e.phase!,
+            state,
+            message: message || existing.message,
+            completed: state === 'done',
+          };
           return next;
         });
         if (!installing) setInstalling(true);
-      } else if (!installing) {
-        setInstalling(true);
+        if (!hasLogs) setHasLogs(true);
+      } else {
+        if (!installing) setInstalling(true);
+        if (!hasLogs) setHasLogs(true);
       }
     };
 
@@ -230,7 +250,6 @@ export function Setup({ onComplete }: Props) {
       setError('');
       setErrorPhase(null);
       refreshStatus();
-      refreshGroupStatus();
       refreshCompletedPhases();
       setStepIdx(1);
       nextAnim();
@@ -264,21 +283,18 @@ export function Setup({ onComplete }: Props) {
       off('onInstallError', r3);
       off('onInstallBypassed', r4);
     };
-  }, [refreshStatus, refreshGroupStatus, refreshCompletedPhases, appendLog, installing, activePhase, onComplete]);
+  }, [refreshStatus, refreshCompletedPhases, installing, hasLogs, activePhase, onComplete]);
 
   // ── Actions ──
   const startInstall = useCallback(() => {
     if (!bridge.isAvailable() || installing) return;
     setError('');
     setErrorPhase(null);
-    setPhaseStatus(prev => {
-      const next: Record<string, PhaseInfo> = {};
-      for (const [k, v] of Object.entries(prev)) {
-        if (v.state === 'done' || v.state === 'skipped') next[k] = v;
-      }
-      return next;
-    });
-    setLogLines([]);
+    setPhaseStatus({});
+    setHasLogs(true);
+    setTimeout(() => {
+      logViewerRef.current?.clear();
+    }, 0);
     setInstalling(true);
     bridge.call('startSetupWithChannel', channel);
   }, [installing, channel]);
@@ -330,23 +346,22 @@ export function Setup({ onComplete }: Props) {
   }, [onComplete]);
 
   // ── Phase helpers ──
-  const getPhaseInfo = (keys: string[]): PhaseInfo[] =>
+  const getPhases = (keys: string[]): PhaseInfo[] =>
     keys.map(key => phaseStatus[key] ?? { key, state: 'pending' as const, message: '', completed: false });
 
-  const phaseSummary = (() => {
-    let done = 0, running = 0, errored = 0;
-    for (const ps of Object.values(phaseStatus)) {
-      if (ps.state === 'done' || ps.state === 'skipped') done++;
-      if (ps.state === 'running') running++;
-      if (ps.state === 'error') errored++;
-    }
-    return { done, running, errored, total: Object.keys(phaseStatus).length || 1 };
-  })();
+  const g1Phases = getPhases(G1_PHASES);
+  const g2Phases = getPhases(G2_PHASES);
+  const g1State = computeGroupState(g1Phases);
+  const g2State = computeGroupState(g2Phases);
 
-  const overallPercent = Math.round((phaseSummary.done / phaseSummary.total) * 100);
-  const hasPartialProgress = phaseSummary.done > 0 || phaseSummary.errored > 0;
+  // Global progress: G1 + G2 combined
+  const totalPhases = G1_PHASES.length + G2_PHASES.length;
+  const donePhases = g1State.done + g2State.done;
+  const globalPercent = Math.round((donePhases / totalPhases) * 100);
+  const hasPartialProgress = donePhases > 0;
+  const hasError = g1State.isComplete === 'ERROR' || g2State.isComplete === 'ERROR';
 
-  // ── Loading state ──
+  // ── Loading ──
   if (loading && !setupStatus) {
     return (
       <div className="min-h-screen bg-bg flex items-center justify-center">
@@ -359,22 +374,23 @@ export function Setup({ onComplete }: Props) {
   }
 
   return (
-    <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-4 pb-safe">
       <div className="w-full max-w-md mx-auto animate-fade-in" key={animKey}>
+
         {/* ── Header ── */}
-        <div className="text-center mb-8">
-          <div className="relative w-16 h-16 mx-auto mb-4">
-            <div className="absolute inset-0 rounded-2xl bg-accent-soft animate-pulse" />
+        <div className="text-center mb-6">
+          <div className="relative w-14 h-14 mx-auto mb-3">
+            <div className="absolute inset-0 rounded-2xl bg-accent-soft animate-breathe" />
             <div className="absolute inset-0 rounded-2xl flex items-center justify-center">
-              <Shield size={32} className="text-accent" />
+              <Shield size={28} className="text-accent" />
             </div>
           </div>
-          <h1 className="text-xl font-bold text-text-primary tracking-tight">OpenClaw</h1>
-          <p className="text-[13px] text-text-muted mt-1">Configuración inicial</p>
+          <h1 className="text-lg font-bold text-text-primary tracking-tight">OpenClaw</h1>
+          <p className="text-[12px] text-text-muted mt-0.5">Instalación del sistema</p>
         </div>
 
         {/* ── Step dots ── */}
-        <div className="flex items-center justify-center gap-3 mb-8">
+        <div className="flex items-center justify-center gap-3 mb-6">
           {STEPS.map((s, i) => (
             <div key={s.key} className="flex items-center gap-3">
               <div className={`step-dot ${i <= stepIdx ? (i < stepIdx ? 'done' : 'active') : ''}`} />
@@ -385,34 +401,54 @@ export function Setup({ onComplete }: Props) {
           ))}
         </div>
 
-        {/* ── Card content ── */}
-        <div className="card p-5">
-          <div className="text-center mb-5">
-            <div className="w-12 h-12 rounded-xl bg-accent-soft flex items-center justify-center mx-auto mb-3">
-              <current.icon size={24} className="text-accent" />
+        {/* ── Card ── */}
+        <div className="card p-5 space-y-4">
+
+          {/* Step title */}
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-accent-soft flex items-center justify-center shrink-0">
+              <current.icon size={20} className="text-accent" />
             </div>
-            <h3 className="text-base font-bold text-text-primary">{current.label}</h3>
-            <p className="text-xs text-text-muted mt-1">
-              {stepIdx === 0 && (installing ? 'Instalando entorno base y frameworks...' : 'Prepara Alpine Linux, Node.js y herramientas')}
-              {stepIdx === 1 && 'Selecciona plataformas opcionales o salta este paso'}
-              {stepIdx === 2 && '¡Todo listo! Redirigiendo...'}
-            </p>
+            <div>
+              <h2 className="text-sm font-bold text-text-primary">{current.label}</h2>
+              <p className="text-[11px] text-text-muted mt-0.5">
+                {stepIdx === 0 && (installing ? 'Instalando entorno base y frameworks…' : 'Alpine Linux · Node 24 · pnpm')}
+                {stepIdx === 1 && 'Plataforma opcional'}
+                {stepIdx === 2 && '¡Todo listo!'}
+              </p>
+            </div>
           </div>
 
-          {/* ════════════════════════════════════════ */}
-          {/* STEP 0 — Installation (Groups 1 & 2) */}
-          {/* ════════════════════════════════════════ */}
+          {/* ══════════════════════════════════════════ */}
+          {/* STEP 0 — Installation (Groups 1 & 2)      */}
+          {/* ══════════════════════════════════════════ */}
           {stepIdx === 0 && (
-            <div className="space-y-4">
-              {/* Free space warning */}
-              {setupStatus && setupStatus.hasEnoughSpace === false && (
+            <div className="space-y-3">
+              {/* Space warning */}
+              {setupStatus?.hasEnoughSpace === false && (
                 <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-red-soft border border-red/10 text-[11px] text-red">
                   <AlertCircle size={12} />
                   Espacio insuficiente: {setupStatus.freeSpaceMB} MB libres, se requieren {setupStatus.requiredSpaceMB} MB.
                 </div>
               )}
 
-              {/* Error banner */}
+              {/* ── Global progress bar ── */}
+              {(installing || hasPartialProgress) && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] text-text-muted">
+                    <span>{installing ? 'Instalando…' : hasError ? 'Error en instalación' : 'Progreso'}</span>
+                    <span className="font-mono">{donePhases}/{totalPhases} fases · {globalPercent}%</span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-glass-bg overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-500 ${hasError ? 'bg-red' : 'progress-fill'}`}
+                      style={{ width: `${Math.max(globalPercent > 0 ? 2 : 0, globalPercent)}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* ── Error banner ── */}
               {error && (
                 <div className="px-3 py-2.5 rounded-xl bg-red-soft border border-red/10 text-[11px] text-red space-y-2">
                   <div className="flex items-start gap-2">
@@ -434,7 +470,7 @@ export function Setup({ onComplete }: Props) {
                           className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-500/20 border border-amber-500/30 text-amber-300 text-[10px] font-medium hover:bg-amber-500/30 transition-colors"
                         >
                           <SkipForward size={10} />
-                          Saltar esta fase
+                          Saltar fase
                         </button>
                       )}
                       <button
@@ -449,74 +485,76 @@ export function Setup({ onComplete }: Props) {
                 </div>
               )}
 
-              {/* Group 1 — Base Environment */}
+              {/* ── Group 1: Entorno base ── */}
               <GroupCard
                 groupId="base"
                 title="Entorno base"
-                description="Proot + Alpine Linux + configuración del sistema"
+                description="Proot · Alpine Linux 3.23.4 · sistema"
                 isOptional={false}
-                isComplete={group1Status?.isComplete ?? 'PENDING'}
-                percent={group1Status?.percent ?? 0}
-                done={group1Status?.done ?? 0}
-                total={group1Status?.total ?? 4}
-                phases={getPhaseInfo(['arch', 'apk_repos', 'apk_update', 'sys_deps'])}
+                isComplete={g1State.isComplete}
+                percent={g1State.percent}
+                done={g1State.done}
+                total={g1State.total}
+                phases={g1Phases}
                 phaseLabels={PHASE_LABELS}
                 phaseSkippable={{ sys_deps: true }}
                 installing={installing}
                 onSkip={handleSkipPhase}
               />
 
-              {/* Group 2 — Frameworks */}
+              {/* ── Group 2: Frameworks ── */}
               <GroupCard
                 groupId="frameworks"
-                title="Frameworks y librerías"
-                description="Node.js + npm + pnpm"
+                title="Node.js + npm + pnpm"
+                description="Paquetes nativos Alpine · Node 24 · pnpm@latest-11"
                 isOptional={false}
-                isComplete={group2Status?.isComplete ?? 'PENDING'}
-                percent={group2Status?.percent ?? 0}
-                done={group2Status?.done ?? 0}
-                total={group2Status?.total ?? 5}
-                phases={getPhaseInfo(['nodejs', 'npm', 'pnpm', 'pnpm_env', 'versions'])}
+                isComplete={g2State.isComplete}
+                percent={g2State.percent}
+                done={g2State.done}
+                total={g2State.total}
+                phases={g2Phases}
                 phaseLabels={PHASE_LABELS}
                 phaseSkippable={{ nodejs: true, npm: true, pnpm: true, pnpm_env: true, versions: true }}
                 installing={installing}
                 onSkip={handleSkipPhase}
-              />
+              >
+                {/* Log viewer integrado solo en G2 cuando está activo */}
+                {(installing || hasLogs) && (
+                  <div className="space-y-1.5">
+                    <button
+                      onClick={() => setShowLogs(v => !v)}
+                      className="flex items-center gap-1.5 text-[10px] text-text-muted hover:text-text-secondary transition-colors"
+                    >
+                      <FileText size={10} />
+                      {showLogs ? 'Ocultar logs' : 'Ver logs'}
+                    </button>
+                    <div style={{ display: showLogs ? 'block' : 'none' }}>
+                      <LogViewer
+                        ref={logViewerRef}
+                        maxHeight="120px"
+                        placeholder="Esperando salida del instalador…"
+                      />
+                    </div>
+                  </div>
+                )}
+              </GroupCard>
 
-              {/* Overall progress */}
-              {(installing || hasPartialProgress) && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[10px] text-text-muted">
-                    <span>
-                      {installing ? 'Instalando…' : 'Progreso parcial'}
-                      {' · '}
-                      {phaseSummary.done}/{phaseSummary.total} fases
-                    </span>
-                    <span>{overallPercent}%</span>
-                  </div>
-                  <div className="w-full h-1.5 rounded-full bg-glass-bg overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        phaseSummary.errored > 0 ? 'bg-red' : 'bg-accent'
-                      }`}
-                      style={{ width: `${Math.max(2, overallPercent)}%` }}
-                    />
-                  </div>
+              {/* ── Success banner when G1+G2 done ── */}
+              {isAlreadyInstalled && !installing && (
+                <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-green-soft border border-green/20 text-[11px] text-green animate-fade-in">
+                  <Check size={14} className="shrink-0" />
+                  <span className="font-medium">Entorno listo — Node.js y npm disponibles</span>
                 </div>
               )}
 
-              {/* Live logs */}
-              {(installing || logLines.length > 0) && (
-                <LogViewer lines={logLines} maxHeight="120px" />
-              )}
-
-              {/* Channel selector + start */}
+              {/* ── Channel selector + Start ── */}
               {!installing && !isAlreadyInstalled && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between rounded-xl bg-glass-bg border border-glass-border p-3">
+                <div className="space-y-2 pt-1">
+                  {/* Channel selector */}
+                  <div className="flex items-center justify-between rounded-xl bg-glass-bg border border-glass-border px-3 py-2.5">
                     <div>
                       <div className="text-xs font-semibold text-text-primary">Canal de instalación</div>
-                      <div className="text-[10px] text-text-muted mt-0.5">Versión a descargar e instalar</div>
+                      <div className="text-[10px] text-text-muted mt-0.5">Versión de OpenClaw a instalar</div>
                     </div>
                     <select
                       value={channel}
@@ -527,6 +565,8 @@ export function Setup({ onComplete }: Props) {
                       <option value="beta">Beta</option>
                     </select>
                   </div>
+
+                  {/* Start button */}
                   <button
                     onClick={startInstall}
                     disabled={setupStatus?.hasEnoughSpace === false}
@@ -539,49 +579,43 @@ export function Setup({ onComplete }: Props) {
                     <Play size={13} />
                     {hasPartialProgress ? 'Continuar instalación' : 'Iniciar instalación'}
                   </button>
-                  <button
-                    onClick={() => { refreshStatus(); refreshGroupStatus(); refreshCompletedPhases(); }}
-                    className="w-full btn btn-ghost text-[11px] px-3 py-1.5"
-                  >
-                    <RefreshCw size={11} />
-                    Revisar de nuevo
-                  </button>
-                  <div className="mt-3 pt-3 border-t border-glass-border space-y-2">
-                    <div className="text-[10px] text-text-muted leading-snug">
-                      ¿No quieres esperar la instalación automática? Puedes saltarla y configurar OpenClaw más tarde.
-                    </div>
+
+                  {/* Refresh + skip */}
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => { refreshStatus(); refreshCompletedPhases(); }}
+                      className="flex-1 btn btn-ghost text-[11px] px-3 py-1.5"
+                    >
+                      <RefreshCw size={11} />
+                      Verificar estado
+                    </button>
                     <button
                       onClick={handleBypassInstall}
-                      className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-medium hover:bg-amber-500/20 transition-colors"
+                      className="flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-medium hover:bg-amber-500/20 transition-colors"
                     >
-                      <SkipForward size={12} />
-                      {confirmedBypass ? 'Confirmar: Saltar e ir al dashboard' : 'Saltar instalación'}
+                      <SkipForward size={11} />
+                      {confirmedBypass ? 'Confirmar saltar' : 'Saltar'}
                     </button>
                   </div>
                 </div>
               )}
 
-              {/* Already installed */}
+              {/* ── Already installed: continue button ── */}
               {isAlreadyInstalled && (
-                <div className="text-center py-4">
-                  <div className="w-12 h-12 rounded-2xl bg-green-soft flex items-center justify-center mx-auto mb-3">
-                    <Check size={24} className="text-green" />
-                  </div>
-                  <p className="text-sm text-text-secondary">Entorno ya instalado</p>
-                  <button
-                    onClick={() => { setStepIdx(1); nextAnim(); }}
-                    className="btn btn-primary text-xs mt-3 px-4 py-2"
-                  >
-                    Continuar
-                  </button>
-                </div>
+                <button
+                  onClick={() => { setStepIdx(1); nextAnim(); }}
+                  className="w-full btn btn-primary text-xs py-2.5"
+                >
+                  Continuar
+                  <ChevronRight size={13} />
+                </button>
               )}
             </div>
           )}
 
-          {/* ════════════════════════════════════════ */}
-          {/* STEP 1 — Platform Selection (Group 3) */}
-          {/* ════════════════════════════════════════ */}
+          {/* ══════════════════════════════════════════ */}
+          {/* STEP 1 — Platform Selection (Group 3)     */}
+          {/* ══════════════════════════════════════════ */}
           {stepIdx === 1 && (
             <PlatformSelector
               platforms={platforms}
@@ -593,17 +627,20 @@ export function Setup({ onComplete }: Props) {
             />
           )}
 
-          {/* ════════════════════════════════════════ */}
-          {/* STEP 2 — Done */}
-          {/* ════════════════════════════════════════ */}
+          {/* ══════════════════════════════════════════ */}
+          {/* STEP 2 — Done                             */}
+          {/* ══════════════════════════════════════════ */}
           {stepIdx === 2 && (
-            <div className="text-center py-6">
-              <div className="w-16 h-16 rounded-2xl bg-green-soft flex items-center justify-center mx-auto mb-4 animate-scale-in">
+            <div className="text-center py-6 animate-scale-in">
+              <div className="w-16 h-16 rounded-2xl bg-green-soft flex items-center justify-center mx-auto mb-4">
                 <Check size={32} className="text-green" />
               </div>
-              <p className="text-sm text-text-secondary">
-                OpenClaw está listo para usar
-              </p>
+              <p className="text-sm font-semibold text-text-primary">¡Instalación completa!</p>
+              <p className="text-[12px] text-text-muted mt-1">OpenClaw está listo para usar</p>
+              <div className="flex items-center justify-center gap-2 mt-4">
+                <TerminalIcon size={12} className="text-text-muted" />
+                <span className="text-[10px] text-text-muted">Redirigiendo al Dashboard...</span>
+              </div>
             </div>
           )}
         </div>
