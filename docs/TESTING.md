@@ -1,73 +1,101 @@
-# Guía de testing
+# 🧪 Testing
 
-## Kotlin / Android
+> Guía de pruebas para OpenClaw Android.
 
-Ejecuta desde `android/`:
+![Vitest](https://img.shields.io/badge/Vitest-2.1-6E9F18?style=flat&logo=vitest)
+![Testing Library](https://img.shields.io/badge/Testing%20Library-16-FF3333?style=flat)
+![Playwright](https://img.shields.io/badge/Playwright-1.50-45BA4B?style=flat&logo=playwright)
+![JUnit](https://img.shields.io/badge/JUnit-5-25A162?style=flat)
+
+---
+
+## 📋 Stack de testing
+
+| Capa | Herramienta | Alcance |
+|:-----|:------------|:--------|
+| **Kotlin** 🧩 | JUnit 5 + Mockito | Bridge, instalador, scripts, terminal, proot |
+| **React** ⚛️ | Vitest + Testing Library | Componentes, hooks, bridge mocking |
+| **E2E** 🎭 | Playwright | Integración WebView (futuro) |
+
+---
+
+## 🧩 Tests Android (Kotlin)
 
 ```powershell
+cd android
 .\gradlew.bat :app:testDebugUnitTest
 ```
 
-**Tests unitarios actuales:**
+### Tests existentes
 
-- `AssetDetectorTest`
-- `InstallScriptTest`
-- `OpenClawExtensionsTest`
-- `OpenClawInstallerTest`
-- `OpenClawProotExtractionTest`
-- `OpenClawRuntimeLayoutTest`
-- `OpenClawTerminalActivityTest`
-- `OpenClawTerminalManagerTest`
+| Test | Archivo | Descripción |
+|:-----|:--------|:------------|
+| `AssetDetectorTest` | `test/.../AssetDetectorTest.kt` | Detección de assets |
+| `InstallScriptTest` | `test/.../InstallScriptTest.kt` | Scripts de instalación |
+| `OpenClawExtensionsTest` | `test/.../OpenClawExtensionsTest.kt` | Utilidades |
+| `OpenClawInstallerTest` | `test/.../OpenClawInstallerTest.kt` | Instalador |
+| `OpenClawProotExtractionTest` | `test/.../OpenClawProotExtractionTest.kt` | Extracción PRoot |
+| `OpenClawTerminalActivityTest` | `test/.../OpenClawTerminalActivityTest.kt` | Terminal |
+| `OpenClawTerminalManagerTest` | `test/.../OpenClawTerminalManagerTest.kt` | Gestión de sesiones |
+| `OpenClawRuntimeLayoutTest` | `test/.../OpenClawRuntimeLayoutTest.kt` | Layout runtime |
 
-**Compilación Kotlin:**
+---
 
-```powershell
-.\gradlew.bat :app:compileDebugKotlin
-```
-
-**Build APK debug:**
+## ⚛️ Tests React
 
 ```powershell
-.\gradlew.bat :app:assembleDebug
-```
-
-## Frontend React
-
-```powershell
-npm --prefix android/www ci
 npm --prefix android/www test -- --run
 npm --prefix android/www run lint
-npm --prefix android/www run build
 ```
 
-El build web produce `android/www/dist`. Gradle copia esa salida a `android/app/src/main/assets/www`.
+### Tests existentes
 
-## Tests E2E
+| Test | Archivo | Descripción |
+|:-----|:--------|:------------|
+| `App.test.tsx` | `test/App.test.tsx` | Renderizado de App |
+| `bridge.test.ts` | `test/bridge.test.ts` | Bridge calls |
+| `androidBridge.test.ts` | `test/androidBridge.test.ts` | Android bridge helpers |
+| `router.test.tsx` | `test/router.test.tsx` | Navegación |
+| `useGatewayStatus.test.tsx` | `test/useGatewayStatus.test.tsx` | Gateway hook |
 
-```powershell
-npx playwright install
-npm --prefix www run test:e2e
+---
+
+## 🧪 Escribir tests
+
+### Bridge mocking
+
+```typescript
+// test/setup.ts provee mocks completos de window.OpenClaw
+import { vi } from 'vitest';
+
+window.OpenClaw = {
+  getSetupStatus: vi.fn(),
+  startGateway: vi.fn(),
+  // ... todos los métodos del bridge
+};
 ```
 
-Los E2E deben enfocarse en rutas de frontend sin dispositivo. Los flujos que dependen del bridge nativo deben usar mocks de `window.OpenClaw`.
+### Test de hook
 
-## Markdown
+```typescript
+import { renderHook } from '@testing-library/react';
+import { useGatewayStatus } from '../hooks/useGatewayStatus';
 
-```powershell
-npx --yes markdownlint-cli2 '**/*.md' '!node_modules/**' '!android/www/node_modules/**' '!android/www/dist/**' '!android/app/build/**' '!android/build/**' '!build/**'
+it('returns status', () => {
+  const { result } = renderHook(() => useGatewayStatus());
+  expect(result.current.state).toBeDefined();
+});
 ```
 
-## CI
+---
 
-| Workflow | Propósito |
-|---|---|
-| `.github/workflows/android-build.yml` | Compila frontend y APK debug |
-| `.github/workflows/code-quality.yml` | Markdown lint, Kotlin lint, tests unitarios |
-| `.github/workflows/release.yml` | Artefactos por tag `v*` |
+## 📐 Coverage deseado
 
-## Buenas prácticas
-
-- Agrega tests para cambios de instalador, bridge o terminal
-- Para bugs de scripts shell, valida el texto generado en `InstallScriptTest`
-- Para React, prueba hooks y componentes cerca de `android/www/src/test`
-- No confíes solo en logs parciales: verifica exit code y salida final
+| Área | Objetivo | Prioridad |
+|:-----|:---------|:----------|
+| Bridge methods | 🔴 Alta | Cada método nuevo debe tener test |
+| Instalador | 🔴 Alta | Scripts, fases, errores |
+| Gateway | 🟡 Media | Estados, reinicios, logs |
+| Terminal | 🟡 Media | Sesiones, límites, escritura |
+| Frontend | 🟡 Media | Hooks, componentes críticos |
+| UI/Integration | 🟢 Baja | Flujos completos (Playwright) |

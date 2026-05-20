@@ -1,100 +1,200 @@
-# Documentación técnica
+![Status](https://img.shields.io/badge/status-active-success?style=flat-square)
+![Docs](https://img.shields.io/badge/docs-complete-blue?style=flat-square)
+![License](https://img.shields.io/badge/license-GPLv3-purple?style=flat-square)
 
-OpenClaw Android combina una app Kotlin nativa, un frontend React embebido y un runtime Alpine Linux ejecutado mediante proot.
+# 📐 Documentación Técnica — OpenClaw Android
 
-## Capas
+> **OpenClaw** ejecuta un entorno Linux completo (Alpine + Node.js) sobre dispositivos Android sin root, usando **PRoot** como capa de virtualización de procesos. Esta documentación cubre la arquitectura, el flujo de instalación y los componentes del sistema.
 
-1. **Android nativo** — actividades, foreground service, terminal PTY, bridge WebView
-2. **Instalador** — orquestador por grupos y scripts shell generados desde Kotlin
-3. **Runtime** — Alpine `aarch64` con apk, Node.js/npm desde repos Alpine, pnpm, OpenClaw
-4. **Frontend** — React/Vite en `android/www`, servido desde assets locales
+---
 
-## Instalador modular
+## 📦 Stack Tecnológico
 
-El instalador vive en `android/app/src/main/java/com/openclaw/android/installer`.
+| Capa | Tecnología | Propósito |
+|------|-----------|-----------|
+| 🖥️ **Host** | Android 8+ (API 26+) | Dispositivo anfitrión |
+| 📦 **PRoot** | Estático (compilado para ARM) | Virtualización de syscalls sin root |
+| 🐧 **Base OS** | Alpine Linux (x86_64/ARM64) | Entorno mínimo Linux |
+| ⚡ **Runtime** | Node.js 22.x | Ejecución de código JavaScript/TypeScript |
+| 🎨 **Frontend** | React 19 + TypeScript | Interfaz de usuario nativa WebView |
+| 🔌 **Bridge** | Kotlin ↔ JavaScript (`@JavascriptInterface`) | Comunicación nativa ↔ WebView |
 
-| Componente | Rol |
-|---|---|
-| `InstallationOrchestrator` | Coordina grupos, progreso y saltos |
-| `group1/BaseEnvironmentInstaller` | Prepara directorios, descarga Alpine, ejecuta script base |
-| `group1/FrameworkInstaller` | Instala Node.js, npm, pnpm |
-| `group2/PlatformPlugin` | Contrato para plataformas opcionales |
-| `OpenClawInstaller` | Fachada del instalador (delega en `InstallationOrchestrator`) |
-| `model/InstallGroup`, `GroupProgress`, `PhaseState` | Estado visible por la UI |
-| `proot/InstallScript` | Procesa plantillas `.sh` con placeholders |
-| `proot/InstallPhaseTracker` | Seguimiento de fases de instalación |
+---
 
-Las fases reportan progreso como `PHASE:<key>:<status>:<message>`. Estados esperados: `start`, `step`, `ok`, `skip`, `error`.
+## 🧱 Instalador Modular
 
-## Runtime Alpine
+El instalador orquesta la descarga, extracción y configuración de Alpine, Node.js y las plataformas. Opera en **2 grupos** secuenciales:
 
-`OpenClawProot` administra rutas privadas, comandos proot y variables de entorno. El rootfs queda bajo almacenamiento privado de la app.
+### 📋 Grupos de Instalación
 
-- **Base**: `alpine-minirootfs-3.23.4-aarch64.tar.gz`
-- **Repos APK**: `v3.23/main` y `v3.23/community`
-- **Dependencias base**: `bash`, `ca-certificates`, `libstdc++`, `libgcc`, `curl`, `tar`, `xz`
-- **Node.js/npm**: `apk add --no-progress --no-cache nodejs npm`
-- **pnpm**: `npm install -g pnpm@latest-11 --no-audit --no-fund`
+| Grupo | Fase | Componente | Rol |
+|-------|------|-----------|-----|
+| **1 — Entorno** | 1 | `AlpineDownloader` | Descarga y extrae rootfs Alpine |
+| | 2 | `TarExtractor` | Extrae paquetes `.tar.gz` al rootfs |
+| | 3 | `BaseInstallScript` | Procesa `base-install.sh` con placeholders |
+| | 4 | `FrameworkInstaller` | Descarga e instala Node.js vía `framework-install.sh` |
+| | 5 | `FrameworkInstallScript` | Procesa script framework con placeholders |
+| **2 — Plataformas** | 6 | `PlatformRegistry` | Registro de plataformas disponibles |
+| | 7 | `OpenClawPlugin` | Plugin base para plataformas OpenClaw |
+| | 8 | `PlatformPlugin` | Plugin genérico para plataformas externas |
 
-Después de `apk add`, el script revalida con `apk info -e "$pkg"` para aceptar instalaciones aplicadas aunque proot devuelva código no confiable.
+### 🧩 Clases del Instalador
 
-## Frontend WebView
+| Clase | Archivo | Propósito |
+|-------|---------|-----------|
+| `InstallationOrchestrator` | `installer/InstallationOrchestrator.kt` | Orquesta el flujo completo de instalación |
+| `BaseEnvironmentInstaller` | `installer/group1/BaseEnvironmentInstaller.kt` | Ejecuta Grupo 1 (entorno base) |
+| `BaseInstallScript` | `installer/group1/BaseInstallScript.kt` | Procesa plantilla `base-install.sh` |
+| `FrameworkInstaller` | `installer/group1/FrameworkInstaller.kt` | Instala Node.js y framework |
+| `FrameworkInstallScript` | `installer/group1/FrameworkInstallScript.kt` | Procesa plantilla `framework-install.sh` |
+| `ProcessSupervisor` | `installer/ProcessSupervisor.kt` | Supervisa procesos del instalador |
+| `InstallScript` | `proot/InstallScript.kt` | Procesa plantillas `.sh` con placeholders `{{...}}` |
+| `InstallPhaseTracker` | `proot/InstallPhaseTracker.kt` | Rastrea fases de instalación |
 
-El frontend vive en `android/www/src`.
+---
 
-| Área | Contenido |
-|---|---|
-| `screens/` | Pantallas principales |
-| `components/` | UI reutilizable |
-| `hooks/` | Estado de gateway, instalación, logs, terminal |
-| `lib/bridge.ts` | Adaptación de `window.OpenClaw` |
-| `installer/types.ts` | Tipos compartidos de instalación |
-| `i18n/locales/` | Traducciones es y en |
+## 🔧 PRoot
 
-Gradle ejecuta `npm run build` mediante `:app:buildWebUI` y copia la salida a `android/app/src/main/assets/www`.
+`OpenClawProot` es el núcleo de virtualización. Gestiona el rootfs de Alpine, ejecuta comandos dentro del entorno PRoot y precarga APKINDEX desde el host Android.
 
-## Bridge Android-React
+### ⚙️ Métodos Clave
 
-`AndroidBridge.kt` delega en bridges por dominio:
+| Método | Función |
+|--------|---------|
+| `ensureDirectories()` | Crea estructura de directorios rootfs |
+| `downloadAndExtractAlpine()` | Descarga y extrae Alpine Linux |
+| `configureAlpineForInstall()` | Configura repositorios APK y precarga índices |
+| `preLoadApkIndices()` | Descarga APKINDEX desde host (evita HTTPS en PRoot) |
+| `runInProot(command)` | Ejecuta comando dentro del entorno PRoot |
 
-- **SetupBridge**: instalación, reinstalación, fases, plataformas, archivos importados
-- **GatewayBridge**: start/stop/restart, token, URL, estado, logs
-- **TerminalBridge**: sesiones PTY, comandos, escritura interactiva
-- **SystemBridge**: info de app, storage, plataforma, tools, updates, utilidades
+> 💡 **Tip:** PRoot no traduce correctamente syscalls SSL/TLS. Por eso los APKINDEX se descargan desde el **host Android** (donde HTTPS funciona) y se depositan en `/var/cache/apk/` del rootfs. Dentro de PRoot se usa `apk update --no-network`.
 
-Mantén contratos JSON pequeños y compatibles con el frontend.
+---
 
-## Gateway
+## 🌐 Gateway HTTP
 
-`OpenClawGatewayService` ejecuta OpenClaw dentro de proot como foreground service. Usa `ProcessSupervisor` para:
+El **OpenClaw Gateway** es un servidor HTTP embebido que expone APIs REST y WebSocket para las plataformas.
 
-- Registrar procesos activos
-- Aplicar timeouts
-- Limitar reinicios
-- Limpiar procesos al cerrar
-- Throttling de logs
+### 🔗 Endpoints Principales
 
-`OpenClawLogsActivity` es un visor nativo de logs persistente, accesible desde la notificación del service. `OpenClawExtensions` provee utilidades como `isGatewayAlive()` (health-check HTTP) y `File.deleteRecursivelySafe()`.
+| Ruta | Método | Propósito |
+|------|--------|-----------|
+| `/health` | GET | Health-check del gateway |
+| `/api/v1/execute` | POST | Ejecuta comandos en el entorno |
+| `/ws` | WebSocket | Streaming de logs en tiempo real |
 
-## Terminal
+### 📡 Service Lifecycle
 
-`OpenClawTerminalActivity` + `OpenClawTerminalManager` exponen terminal PTY con hasta 4 sesiones. Usa el shell de Alpine cuando el runtime está listo.
+```
+[App Inicia] → OpenClawGatewayService (Foreground)
+                    │
+                    ▼
+              Configura puerto/token
+                    │
+                    ▼
+              Inicia servidor HTTP
+                    │
+                    ▼
+         ╔══════════════════════╗
+         ║  Ciclo de vida:      ║
+         ║  STARTING → READY    ║
+         ║  → RESTARTING        ║
+         ║  → FAILED / STOP     ║
+         ╚══════════════════════╝
+```
 
-## Seguridad operativa
+### 🔍 Diagnóstico
 
-- No exponer puertos externos por defecto
-- No loguear tokens completos
-- No ejecutar comandos desde el bridge sin intención explícita de usuario
-- Mantener errores de instalación trazables por fase
-- Preferir verificación dentro de Alpine antes de asumir éxito o fallo
+```bash
+# Verificar health
+curl http://localhost:8080/health
 
-## Referencias
+# Obtener logs del gateway (desde notificación)
+# OpenClawLogsActivity muestra logs nativos persistentes
+```
+
+---
+
+## 🖥️ Terminal
+
+`OpenClawTerminalManager` gestiona sesiones de terminal interactiva dentro del rootfs PRoot.
+
+### 📐 Componentes
+
+| Componente | Archivo | Rol |
+|-----------|---------|-----|
+| `OpenClawTerminalManager` | `OpenClawTerminalManager.kt` | Gestión de sesiones TTY |
+| `OpenClawTerminalActivity` | `OpenClawTerminalActivity.kt` | Actividad con TerminalView |
+| `TerminalBridge` | `bridge/TerminalBridge.kt` | Puente JS ↔ terminal |
+| `terminal-emulator.aar` | `libs/` | Librería de emulación terminal |
+| `terminal-view.aar` | `libs/` | Vista de terminal Android |
+
+---
+
+## 🎨 Frontend React
+
+La interfaz WebView está construida con React 19 + TypeScript, vite para build y vitest para testing.
+
+### 📁 Estructura
+
+```
+android/www/src/
+├── screens/       → Dashboard, Setup, Terminal, Logs, Settings*
+├── components/    → 23 componentes reutilizables
+├── hooks/         → useGatewayStatus, useInstallation, useLogs, useTerminal
+├── api/           → Clientes HTTP para gateway y terminal
+├── lib/           → bridge.ts, router.tsx, gateway.ts
+├── installer/     → Tipos y utilidades del instalador
+├── i18n/          → Español e Inglés
+└── test/          → Tests con vitest
+```
+
+---
+
+## 🔌 Bridge Kotlin ↔ JavaScript
+
+La comunicación entre el mundo nativo (Kotlin) y la WebView (React) se realiza mediante `@JavascriptInterface`.
+
+| Bridge | Métodos | Propósito |
+|--------|---------|-----------|
+| `SetupBridge` | 10 | Instalación, assets, fases |
+| `GatewayBridge` | 6 | Gateway lifecycle, logs, token |
+| `TerminalBridge` | 6 | Sesiones terminal, comandos |
+| `SystemBridge` | 8 | Info sistema, tema, portapapeles |
+
+---
+
+## 🧪 Testing
+
+| Tipo | Herramienta | Ubicación |
+|------|------------|-----------|
+| Kotlin Unit | JUnit 5 | `android/app/src/test/` |
+| Android Instrumented | AndroidX Test | `android/app/src/androidTest/` |
+| React Unit | Vitest + Testing Library | `android/www/src/test/` |
+
+```bash
+# Tests Kotlin
+./gradlew test
+
+# Tests React
+cd android/www && pnpm test
+```
+
+---
+
+## 📚 Documentos Relacionados
 
 | Documento | Descripción |
-|---|---|
-| [Arquitectura Android](../android/docs/ARQUITECTURA.md) | Diseño del módulo Android |
-| [Instalación](../android/docs/INSTALACION.md) | Proceso de instalación |
-| [Bridge](../android/docs/BRIDGE.md) | Comunicación WebView ↔ Kotlin |
-| [Gateway](../android/docs/GATEWAY.md) | Servicio de gateway |
-| [Terminal](../android/docs/TERMINAL.md) | Terminal PTY |
-| [Frontend](../android/docs/REACT_FRONTEND.md) | UI React |
+|-----------|-------------|
+| [ARQUITECTURA.md](android/docs/ARQUITECTURA.md) | Diagrama de capas detallado |
+| [BRIDGE.md](android/docs/BRIDGE.md) | API completa del puente nativo |
+| [GATEWAY.md](android/docs/GATEWAY.md) | Gateway HTTP embebido |
+| [INSTALACION.md](android/docs/INSTALACION.md) | Flujo de instalación paso a paso |
+| [REACT_FRONTEND.md](android/docs/REACT_FRONTEND.md) | Frontend React y componentes |
+| [TERMINAL.md](android/docs/TERMINAL.md) | Terminal interactiva PRoot |
+| [TESTING.md](docs/TESTING.md) | Guía de testing completa |
+| [REGLAS_CRITICAS.md](android/docs/REGLAS_CRITICAS.md) | Reglas invariantes del sistema |
+
+---
+
+> 🔗 **Repositorio:** [github.com/user/openclaw-android](https://github.com/user/openclaw-android)

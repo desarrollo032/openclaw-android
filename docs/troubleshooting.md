@@ -1,110 +1,117 @@
-# Solución de problemas
+# 🔧 Troubleshooting
 
-Guía enfocada en errores del flujo actual: Alpine/proot, instalador, gateway, terminal y frontend.
+> Guía de problemas comunes y soluciones para OpenClaw Android.
 
-## Paquetes fallidos en dependencias mínimas
+---
 
-**Síntoma:** `PHASE:sys_deps:error:Paquetes fallidos: bash ca-certificates ...`
+## 🚨 Problemas de instalación
 
-**Causa:** `apk add` puede instalar el paquete dentro de proot y devolver código distinto de cero por triggers posteriores. El instalador revalida con `apk info -e "$pkg"`.
+### ❌ Alpine no se instala
 
-**Acciones:**
-1. Reintenta desde el wizard
-2. Abre terminal y verifica:
+**Síntomas**: La instalación se queda en `alpine` o `apk_update` y falla.
 
-   ```sh
-   apk info -e bash ca-certificates libstdc++ libgcc curl tar xz
-   ```
+**Causas posibles**:
+| Causa | Solución |
+|:------|:---------|
+| 🌐 Sin conexión a internet | Verificar conectividad. `isNetworkAvailable()` debe ser `true` |
+| 🔒 HTTPS falla en proot | Los APKINDEX se precargan desde el host Android. Verificar `preLoadApkIndices()` |
+| 📦 Tamaño de descarga | `alpine-minirootfs-3.23.4-aarch64.tar.gz` (~5MB). Verificar espacio |
+| 🧹 Cache corrupto | `proot.wipeAlpine()` y reintentar |
 
-3. Si los paquetes están instalados pero la fase sigue en error, reinstala Alpine desde la app
-4. Revisa `BaseInstallScript.kt` antes de cambiar lógica
+### ❌ Node.js/npm/pnpm no se instalan
 
-## Timeout durante instalación
+**Síntomas**: `sys_deps` se completa pero `nodejs` falla.
 
-**Síntoma:** `Process timed out after 10 minutes`
+**Posibles causas**:
+```sh
+# Verificar dentro de proot
+apk info -e nodejs npm
+node --version
+npm --version
+```
 
-**Acciones:**
-1. Verifica conectividad dentro de Alpine:
+> 💡 `apk add` puede fallar en proot aunque el paquete se instale. El script revalida con `apk info -e`.
 
-   ```sh
-   ping -c 3 8.8.8.8
-   apk update
-   ```
+---
 
-2. Reintenta desde el wizard
-3. Revisa logs en pantalla de logs
-4. Busca el `PHASE:<key>:error` exacto
+## 🌐 Problemas de gateway
 
-## Gateway no arranca
+### ❌ Gateway no inicia
 
-**Síntomas:** `gateway already running` / `gateway not connected` / `Gateway restart limit reached`
+| Síntoma | Causa | Solución |
+|:--------|:------|:---------|
+| `STARTING` → `FAILED` | OpenClaw no instalado | Ejecutar setup completo |
+| `STARTING` → `FAILED` | Proot no responde | Verificar `proot --version` |
+| Reinicio infinito | `ProcessSupervisor` alcanzó límite | Forzar detención y reintentar |
 
-**Acciones:**
-1. Detén el gateway desde la UI
-2. Abre logs y busca el primer error
-3. Verifica Alpine y OpenClaw:
+```kotlin
+// Verificar estado desde bridge
+getGatewayState()  // STARTING | READY | RESTARTING | FAILED
+getGatewayLogs()   // Últimos 200 logs
+```
 
-   ```sh
-   openclaw --version
-   ```
+### ❌ Gateway no responde
 
-4. Espera la ventana de reinicio de `ProcessSupervisor` o reinicia la app
+```sh
+# Desde terminal proot
+curl http://127.0.0.1:18789/health
+# Debería responder 200 OK
+```
 
-## Terminal sin sesión nueva
+---
 
-**Causa:** límite de 4 sesiones alcanzado o runtime Alpine no listo.
+## 🖥️ Problemas de terminal
 
-**Acciones:**
-1. Cierra sesiones desde el menú de terminal
-2. Consulta `getTerminalSessions()` desde el bridge
-3. Verifica que `canCreateSession()` no esté bloqueado por sesiones huérfanas
+### ❌ No abre sesión
 
-## `openclaw --version` falla
+1. ✅ ¿Alpine está instalado? (`isAlpineSetupComplete()`)
+2. ✅ ¿Hay menos de 4 sesiones abiertas? (`getTerminalSessions()`)
+3. 🔍 Revisar logs de `OpenClawTerminalActivity`
+4. 🔍 Verificar que los AARs están en `libs/`
 
-**Acciones:**
-1. Ejecuta:
+### ❌ Comandos no responden
 
-   ```sh
-   which openclaw
-   node --version
-   npm --version
-   pnpm --version
-   ```
+- Usar `launchInteractiveCommand()` para comandos interactivos
+- Usar `runCommand()` para comandos simples (no interactivos)
+- Comandos largos deben ir por `ProcessSupervisor`
 
-2. Si falta Node.js, reejecuta Grupo 2
-3. Si falta Alpine, reinstala Grupo 1
-4. Si el binario existe pero falla por permisos, revisa `TarExtractor`
+---
 
-## Frontend no carga en WebView
+## 🔌 Problemas de bridge
 
-**Acciones:**
-1. Reconstruye assets:
+### ❌ `window.OpenClaw` no está disponible
 
-   ```powershell
-   cd android
-   .\gradlew.bat :app:buildWebUI
-   ```
+1. ✅ ¿El WebView cargó correctamente?
+2. ✅ ¿`AndroidBridge` se registró? Verificar `@JavascriptInterface`
+3. 🔍 Revisar `WebView.getSettings().javaScriptEnabled`
+4. 🔍 Verificar que `assets/www/index.html` existe
 
-2. Verifica que exista `android/app/src/main/assets/www/index.html`
-3. Revisa errores de WebView en logcat
+---
 
-## Bridge no responde
+## 🏗️ Problemas de build
 
-**Acciones:**
-1. Confirma que `OpenClawDashboardActivity` haya inyectado `AndroidBridge`
-2. Usa helpers de `android/www/src/lib/bridge.ts`
-3. Revisa nombres expuestos en `AndroidBridge.kt`
-4. Mantén argumentos como strings simples en `@JavascriptInterface`
+### ❌ `:app:buildWebUI` falla
 
-## Problemas de release o APK
+```powershell
+# Verificar build de React primero
+npm --prefix android/www ci
+npm --prefix android/www run build
+```
 
-**Acciones:**
-1. Verifica SDK 35 y JDK 17+
-2. Ejecuta:
+### ❌ `compileDebugKotlin` falla
 
-   ```powershell
-   cd android
-   .\gradlew.bat :app:assembleDebug
-   ```
+```powershell
+# Limpiar y reconstruir
+.\gradlew.bat clean
+.\gradlew.bat :app:compileDebugKotlin
+```
 
-3. Si el problema son librerías nativas, consulta [Guía de alineación 16 KB](../android/GUIA_ALINEACION_16KB.md)
+---
+
+## 📋 Checklist diagnóstico
+
+- [ ] Ejecutar `getSetupStatus()` desde WebView
+- [ ] Verificar logs en `OpenClawLogsActivity`
+- [ ] Comprobar conectividad (`isNetworkAvailable()`)
+- [ ] Verificar espacio en disco (`getStorageInfo()`)
+- [ ] Revisar que los AARs de terminal están en `android/app/libs/`

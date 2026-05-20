@@ -1,20 +1,27 @@
-# Bridge Android-React
+# 🔌 Bridge Android-React
 
-`AndroidBridge.kt` expone `window.OpenClaw` al WebView y delega en bridges especializados por dominio. El frontend consume los métodos mediante helpers en `src/lib/bridge.ts`.
+> `AndroidBridge.kt` expone `window.OpenClaw` al WebView y delega en bridges especializados. El frontend consume los métodos mediante helpers en `src/lib/bridge.ts`.
 
-## Dominios
+![Kotlin](https://img.shields.io/badge/Kotlin-2.0-7F52FF?style=flat&logo=kotlin)
+![JavascriptInterface](https://img.shields.io/badge/-@JavascriptInterface-FF8800?style=flat)
+
+---
+
+## 🏛️ Dominios
 
 | Bridge | Responsabilidad |
-|---|---|
-| `SetupBridge` | Instalación, fases, reinstalación, plataformas |
-| `GatewayBridge` | Gateway, token, URL, estado, logs |
-| `TerminalBridge` | Terminal PTY, sesiones, comandos |
-| `SystemBridge` | App info, storage, tools, updates |
+|:-------|:----------------|
+| **Setup** 📦 | Instalación, fases, reinstalación, plataformas |
+| **Gateway** 🌐 | Gateway, token, URL, estado, logs |
+| **Terminal** 🖥️ | Terminal PTY, sesiones, comandos |
+| **System** ⚙️ | App info, storage, tools, updates |
 
-## Setup
+---
+
+## 📦 Setup
 
 | Método | Descripción |
-|---|---|
+|:-------|:------------|
 | `getSetupStatus()` | Estado actual del setup |
 | `startSetup()` | Inicia instalación |
 | `startSetupWithChannel(channel)` | Instalación con canal específico |
@@ -28,10 +35,12 @@
 | `installFromUri(uri, configUri)` | Instalación desde URI |
 | `installPlatform(id)` | Instala una plataforma |
 
-## Gateway
+---
+
+## 🌐 Gateway
 
 | Método | Descripción |
-|---|---|
+|:-------|:------------|
 | `startGateway()` | Inicia gateway |
 | `stopGateway()` | Detiene gateway |
 | `restartGateway()` | Reinicia gateway |
@@ -42,10 +51,12 @@
 | `getGatewayLogs()` | Logs recientes |
 | `clearGatewayLogs()` | Limpia logs |
 
-## Terminal
+---
+
+## 🖥️ Terminal
 
 | Método | Descripción |
-|---|---|
+|:-------|:------------|
 | `openTerminal()` | Abre actividad terminal |
 | `showTerminal()` | Muestra terminal en WebView |
 | `showWebView()` | Vuelve a WebView |
@@ -54,14 +65,16 @@
 | `closeSession(id)` | Cierra sesión |
 | `getTerminalSessions()` | Lista sesiones |
 | `writeToTerminal(id, data)` | Escribe en sesión |
-| `launchInteractiveCommand(command)` | Comando interactivo |
-| `runCommand(command)` | Comando sin output streaming |
-| `runCommandAsync(callbackId, command)` | Comando async con callback |
+| `launchInteractiveCommand(cmd)` | Comando interactivo |
+| `runCommand(cmd)` | Comando sin output streaming |
+| `runCommandAsync(callbackId, cmd)` | Comando async con callback |
 
-## Sistema
+---
+
+## ⚙️ Sistema
 
 | Método | Descripción |
-|---|---|
+|:-------|:------------|
 | `getSystemInfo()` | Información del dispositivo |
 | `getAppInfo()` | Información de la app |
 | `getStorageInfo()` | Almacenamiento disponible |
@@ -75,7 +88,9 @@
 | `checkForUpdates()` | Busca actualizaciones |
 | `applyUpdate(component)` | Aplica actualización |
 
-## Eventos nativos
+---
+
+## 📡 Eventos nativos
 
 Android emite eventos al frontend mediante:
 
@@ -85,9 +100,16 @@ notifyReact(event, dataJson)
 
 React escucha desde `window` y valida payloads antes de actualizar estado.
 
-## Reglas
+> Ejemplo: `onInstallComplete`, `onInstallError`, `onInstallProgress`, `onGatewayStateChanged`, `onTokenRefresh`.
 
-- Argumentos simples: `String`, `Boolean`, `Int`
-- Estructuras complejas como JSON string
-- No ejecutar comandos sin acción explícita del usuario
-- Todo método nuevo debe documentarse aquí y tener helper frontend si React lo usa
+---
+
+## 📐 Reglas
+
+| Regla | Descripción |
+|:------|:------------|
+| 🔒 **Argumentos simples** | Solo `String`, `Boolean`, `Int` en `@JavascriptInterface` |
+| 📦 **Estructuras complejas** | Como JSON string |
+| 🚫 **Sin ejecución arbitraria** | No sin acción explícita del usuario |
+| 📝 **Documentar** | Todo método nuevo debe documentarse en este archivo |
+| 🧪 **Helper frontend** | Si React lo usa, debe tener helper en `src/lib/bridge.ts` |
