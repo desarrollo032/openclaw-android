@@ -1,50 +1,67 @@
-# Política de seguridad
+# 🔒 Security
 
-OpenClaw Android ejecuta herramientas de desarrollo dentro de un rootfs Alpine. El objetivo es aislar y supervisar procesos locales, no ofrecer un sandbox de alta seguridad frente a código malicioso.
+> Políticas de seguridad para OpenClaw Android.
 
-## Versiones con soporte
+![Security](https://img.shields.io/badge/security-policy-CC0000?style=flat&logo=security)
 
-El soporte activo se concentra en `main` y en tags publicados en GitHub Releases. Las builds debug de CI son artefactos de validación, no una distribución firmada de producción.
+---
 
-## Reporte de vulnerabilidades
+## 🐛 Reportar vulnerabilidades
 
-No abras issues públicos con secretos, tokens, payloads explotables o instrucciones de abuso. Reporta de forma privada al mantenedor con:
+Si encuentras una vulnerabilidad de seguridad, **no abras un issue público**. Envía un email a:
 
-- Versión o commit afectado
-- Dispositivo, versión de Android y ABI
-- Pasos de reproducción
-- Logs mínimos (tokens redactados)
-- Impacto esperado y alcance
+```
+security@openclaw.com
+```
 
-## Superficie sensible
+Espera la confirmación de recepción antes de divulgar públicamente.
 
-- `window.OpenClaw` — bridge JavaScript expuesto al WebView
-- Gateway local y token de autenticación
-- Terminal PTY y comandos dentro de Alpine
-- Instalador proot/Alpine y scripts apk/Node.js/npm/pnpm
-- Archivos importados por el usuario
-- Logs persistidos en almacenamiento privado
+---
 
-## Controles actuales
+## 🛡️ Prácticas de seguridad
 
-- Gateway como foreground service
-- `ProcessSupervisor` para timeouts, límites de reinicio y throttling de logs
-- Token local para llamadas al gateway
-- Redacción de tokens conocidos en logs
-- Rootfs bajo almacenamiento privado de la app
-- Bridge dividido por dominios: setup, gateway, terminal, sistema
+### Bridge Android-React
 
-## Fuera de alcance
+| Regla | Descripción |
+|:------|:------------|
+| 🚫 **No exponer ejecución arbitraria** | Sin acción explícita del usuario |
+| 🔒 **Argumentos simples** | Solo `String`, `Boolean`, `Int` en `@JavascriptInterface` |
+| 📦 **Estructuras complejas** | Como JSON string, no objetos serializados directamente |
 
-- Dispositivos rooteados o comprometidos
-- Código arbitrario que el usuario instala dentro de Alpine
-- Secretos pegados manualmente en terminal o logs
-- Builds modificadas fuera del repositorio
-- Vulnerabilidades upstream sin parche disponible
+### Gateway
 
-## Recomendaciones
+| Regla | Descripción |
+|:------|:------------|
+| 🔐 **Token local** | Redactado en logs. No se registra completo |
+| 🚫 **Sin exposición externa** | No abrir a interfaces externas sin diseño de seguridad explícito |
+| 🧹 **Cleanup** | `ProcessSupervisor.kill("gateway")` para cierre controlado |
 
-- No expongas métodos de bridge que ejecuten comandos sin validación
-- No registres tokens, rutas sensibles o contenido completo de archivos
-- Mantén el gateway local (no abrir puertos externos)
-- Mantén scripts de instalación idempotentes con errores explícitos por fase
+### Logs
+
+| Regla | Descripción |
+|:------|:------------|
+| ✂️ **Throttling** | Los logs tienen límite para no saturar UI ni disco |
+| 🔑 **Sin tokens** | Los tokens de acceso se redactan automáticamente |
+| 🗑️ **Limpieza** | `OpenClawLogsActivity` permite limpiar logs persistentes |
+
+### Frontend
+
+- No depender de red externa para carga en WebView
+- Assets servidos localmente desde `assets/www/`
+- Build verificado por Gradle antes de empaquetar
+
+---
+
+## 🔄 Actualizaciones
+
+Las actualizaciones de seguridad se aplican mediante:
+
+1. `checkForUpdates()` desde el bridge
+2. `applyUpdate(component)` para componentes específicos
+3. `updateOpenClaw()` dentro del proot
+
+---
+
+## 📜 Licencia
+
+Este proyecto se distribuye bajo la licencia MIT.

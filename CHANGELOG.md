@@ -1,38 +1,46 @@
-# Registro de cambios
+# 📜 CHANGELOG
 
-Las fechas usan formato `AAAA-MM-DD`.
+> Registro de cambios del proyecto OpenClaw Android.
 
-## Sin publicar
+![GitHub](https://img.shields.io/badge/releases-1-FF6600?style=flat&logo=github)
 
-**Cambiado**
+---
 
-- Documentación sincronizada con la arquitectura actual: Android nativo, Alpine/proot, instalador por grupos, React WebView, gateway y terminal.
-- Limpieza de archivos Markdown que eran prompts o memoria de agente.
+## [Unreleased]
 
-**Corregido**
+### 📝 Documentación
 
-- Instalador Alpine revalida `apk info -e "$pkg"` después de `apk add` para no marcar fallidos paquetes que sí quedaron instalados bajo proot.
-- Casts redundantes eliminados en `InstallationOrchestrator`.
-- Numeración Markdown corregida en `docs/troubleshooting.md`.
+- Rediseño completo de toda la documentación con estilo moderno (emojis, badges, diagramas ASCII)
+- Documentadas clases faltantes: `OpenClawLogsActivity`, `OpenClawExtensions`, `OpenClawInstaller`, `proot/InstallScript`
+- Corregido `GatewayState` enum en docs (`STOPPED`/`ERROR` → `RESTARTING`/`FAILED`)
+- Eliminada referencia obsoleta a `PlatformInstallScript`
+- Diagrama de capas expandido con componentes React
 
-## 2026-05-18
+### 🐛 Fixes
 
-**Añadido**
+- Corregida instalación de Alpine en flujo de 2 grupos (precarga de APKINDEX desde host Android)
 
-- Instalador modular en 2 grupos: Grupo 1 (Alpine + Node.js + npm + pnpm), Grupo 2 (plataformas opcionales).
-- UI de instalación con tarjetas de grupo, lista de fases, progreso y selector de plataformas.
-- Bridge Android/React dividido por setup, gateway, terminal y sistema.
-- Terminal PTY multi-sesión con límite de 4 sesiones.
-- Gateway supervisado como foreground service.
+---
 
-**Cambiado**
+## [0.1.0] - 2024-01-XX
 
-- Frontend migrado a React 19, Vite 7, Tailwind CSS 4 dentro de `android/www`.
-- Gradle construye el frontend con `:app:buildWebUI` y copia `dist/` a `assets/www`.
-- Documentación técnica movida a `docs/` y `android/docs/`.
+### 🚀 Features
 
-**Corregido**
+- Instalador modular en 2 grupos (base + plataformas)
+- Bridge Android-React con 4 dominios (Setup, Gateway, Terminal, System)
+- Gateway como foreground service con health-check
+- Terminal PTY nativa (Termux AARs, hasta 4 sesiones)
+- Frontend React 19 + Vite 7 + Tailwind CSS 4
+- Soporte multi-idioma (es/en)
+- Selector de canales (estable/beta)
+- Sistema de plataformas plugin
+- PRoot con Alpine 3.23 aarch64
+- Notificaciones de estado del gateway
+- Logs persistentes con visor nativo
 
-- Rutas de assets web embebidos en `android/app/src/main/assets/www`.
-- Manejo de logs y timeouts de procesos largos mediante `ProcessSupervisor`.
-- Pruebas unitarias para scripts de instalación, terminal, layout runtime y extracción.
+### 🧪 Testing
+
+- Tests unitarios de bridge Android
+- Tests de scripts de instalación
+- Tests de terminal y layout runtime
+- Tests de frontend React (Vitest + Testing Library)

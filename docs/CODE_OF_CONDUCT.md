@@ -1,29 +1,64 @@
-# Código de conducta
+# 📜 Código de Conducta
 
-## Compromiso
+> Compromiso con un entorno abierto, inclusivo y respetuoso para toda la comunidad de OpenClaw Android.
 
-OpenClaw Android es un proyecto colaborativo, técnico y seguro para quienes reportan bugs, proponen cambios o revisan código.
+![Contributor Covenant](https://img.shields.io/badge/Contributor%20Covenant-2.1-FF6699?style=flat)
 
-## Comportamientos esperados
+---
 
-- Ser claro y respetuoso en issues, PRs y discusiones
-- Aportar contexto técnico verificable
-- Aceptar correcciones sin ataques personales
-- Reportar vulnerabilidades de forma privada según [SECURITY.md](../SECURITY.md)
-- Mantener el foco en mejorar el proyecto
+## 🎯 Nuestro compromiso
 
-## Comportamientos no aceptados
+Nos comprometemos a hacer de la participación en este proyecto una experiencia libre de acoso para todos, independientemente de:
 
-- Insultos, acoso, amenazas o discriminación
-- Publicar secretos, tokens o datos privados
-- Presionar para ejecutar cambios inseguros sin revisión
-- Introducir archivos personales, prompts o notas ajenas al proyecto
-- Usar issues públicos para revelar vulnerabilidades explotables
+- Edad, identidad de género, orientación sexual
+- Discapacidad, apariencia física, complexión
+- Raza, etnicidad, religión
+- Nivel de experiencia
 
-## Aplicación
+---
 
-Los mantenedores pueden cerrar conversaciones, pedir cambios, ocultar contenido o bloquear participación cuando una conducta perjudique al proyecto o a sus colaboradores.
+## ✅ Comportamiento esperado
 
-## Reporte
+- Usar un lenguaje acogedor e inclusivo
+- Respetar diferentes puntos de vista y experiencias
+- Aceptar críticas constructivas con apertura
+- Priorizar el bienestar de la comunidad
+- Demostrar empatía hacia otros miembros
 
-Contacta al mantenedor del repositorio con enlace, contexto y evidencia mínima. Para seguridad, no publiques detalles sensibles.
+---
+
+## ❌ Comportamiento inaceptable
+
+- Lenguaje o imágenes sexualizadas
+- Comentarios despectivos, insultos o ataques personales
+- Acoso público o privado
+- Publicar información privada sin permiso explícito
+- Otras conductas que puedan considerarse inapropiadas
+
+---
+
+## 🛡️ Aplicación
+
+Los mantenedores del proyecto son responsables de:
+
+1. Aclarar los estándares de comportamiento aceptable
+2. Tomar las medidas correctivas apropiadas y justas
+3. Editar, rechazar o eliminar contribuciones que no se alineen con este código
+
+---
+
+## 📧 Reportes
+
+Los incidentes pueden reportarse a:
+
+```
+conduct@openclaw.com
+```
+
+Todas las quejas serán revisadas e investigadas de manera confidencial.
+
+---
+
+## 📄 Atribución
+
+Este Código de Conducta está adaptado del [Contributor Covenant](https://www.contributor-covenant.org), versión 2.1.

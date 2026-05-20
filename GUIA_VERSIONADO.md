@@ -1,55 +1,58 @@
-# Guía de versionado
+# 📦 Guía de versionado
 
-El proyecto usa tags Git para releases y un `version.properties` opcional leído por Gradle. Si el archivo no existe, `android/app/build.gradle.kts` usa `VERSION_CODE=1` y `VERSION_NAME=1.6-dev`.
+> Política de versionado semántico para OpenClaw Android.
 
-## Formato
+![SemVer](https://img.shields.io/badge/versioning-SemVer-FF6600?style=flat)
 
-| Elemento | Formato |
-|---|---|
-| Tags públicos | `vX.Y.Z` |
-| Pre-releases | `vX.Y.Z-beta.N` |
-| `VERSION_NAME` | Versión sin prefijo `v` (ej. `1.6.0`) |
-| `VERSION_CODE` | Entero creciente para Android |
+---
 
-## Crear una versión
+## 📐 Formato
 
-1. Actualiza `CHANGELOG.md`.
-2. Crea o actualiza `android/version.properties`:
-
-   ```properties
-   VERSION_CODE=6
-   VERSION_NAME=1.6.0
-   ```
-
-3. Verifica el build:
-
-   ```powershell
-   cd android
-   .\gradlew.bat :app:assembleDebug
-   ```
-
-4. Crea el tag:
-
-   ```powershell
-   git tag -a v1.6.0 -m "OpenClaw Android v1.6.0"
-   git push origin v1.6.0
-   ```
-
-El workflow `.github/workflows/release.yml` publica APK debug, `www.zip` y checksums al recibir un tag `v*`.
-
-## Comandos útiles
-
-```powershell
-git tag --list
-git tag -d v1.6.0
-git push origin :refs/tags/v1.6.0
+```
+MAJOR.MINOR.PATCH
 ```
 
-## Archivos relacionados
+| Componente | Cuándo incrementar |
+|:-----------|:-------------------|
+| **MAJOR** 🏗️ | Cambios incompatibles en bridge, instalador o estructura de datos |
+| **MINOR** ✨ | Nuevas funcionalidades compatibles hacia atrás |
+| **PATCH** 🐛 | Bug fixes, mejoras internas, documentación |
 
-| Archivo | Propósito |
-|---|---|
-| `android/app/build.gradle.kts` | Lee version.properties, configura SDK, empaqueta frontend |
-| `.github/workflows/android-build.yml` | Build de validación en main y PRs |
-| `.github/workflows/release.yml` | Publicación por tag |
-| `CHANGELOG.md` | Cambios por versión |
+---
+
+## 🧩 ¿Qué versionamos?
+
+| Componente | Rango | Ejemplo |
+|:-----------|:------|:--------|
+| App Android (`com.openclaw.android`) | `MAJOR.MINOR.PATCH` | `1.2.3` |
+| Frontend React (`android/www`) | Sigue versión de app | `1.2.3` |
+| Scripts de instalación | Siguen versión de app | `1.2.3` |
+| Bridge API | `MAJOR` = cambios incompatibles | Documentado en `BRIDGE.md` |
+
+---
+
+## 🏷️ Tags
+
+```git
+v1.2.3
+```
+
+Los tags se crean automáticamente en el workflow de release (`.github/workflows/release.yml`).
+
+---
+
+## 📋 Checklist pre-release
+
+- [ ] `CHANGELOG.md` actualizado
+- [ ] Tests pasando (`:app:testDebugUnitTest` + `npm test`)
+- [ ] Build completo (`assembleDebug`)
+- [ ] Bridge documentado en `BRIDGE.md`
+- [ ] Versión actualizada en `build.gradle.kts`
+
+---
+
+## 🔄 Ciclo de release
+
+```
+main (desarrollo) → tag vX.Y.Z → release · APK
+```

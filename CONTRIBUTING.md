@@ -1,79 +1,91 @@
-# Guía de contribución
+# 🤝 CONTRIBUTING
 
-Gracias por colaborar en OpenClaw Android. Esta guía resume el flujo de trabajo y las verificaciones mínimas antes de abrir un cambio.
+> Gracias por tu interés en contribuir a OpenClaw Android.
 
-## Primeros pasos
+![PRs](https://img.shields.io/badge/PRs-welcome-22BB66?style=flat&logo=github)
+![Conventional Commits](https://img.shields.io/badge/commits-conventional-FF6600?style=flat)
 
-1. Clona el repositorio.
-2. Abre `android/` en Android Studio o ejecuta Gradle desde esa carpeta.
-3. Instala dependencias del frontend:
+---
 
-   ```powershell
-   npm --prefix android/www ci
-   ```
+## 📋 Requisitos
 
-4. Verifica que el proyecto compile:
+- Android SDK 35
+- JDK 17+
+- Node.js 22
+- Dispositivo Android 12+ `arm64-v8a` para pruebas reales
 
-   ```powershell
-   cd android
-   .\gradlew.bat :app:compileDebugKotlin
-   ```
+---
 
-## Flujo de trabajo
-
-1. Crea una rama corta y descriptiva.
-2. Mantén cambios separados por intención: Android, frontend, docs o CI.
-3. Actualiza documentación cuando cambie una API, flujo de instalación, comando o pantalla.
-4. Ejecuta verificaciones relevantes antes de pedir review.
-5. Usa commits pequeños con mensajes claros.
-
-## Comandos frecuentes
+## 🔧 Setup local
 
 ```powershell
-# Android
-cd android
-.\gradlew.bat :app:compileDebugKotlin
-.\gradlew.bat :app:testDebugUnitTest
-.\gradlew.bat :app:assembleDebug
-
-# Frontend
-npm --prefix www run build
-npm --prefix www test -- --run
-npm --prefix www run lint
-
-# Markdown
-npx --yes markdownlint-cli2 '.github/**/*.md' 'docs/**/*.md' '!node_modules' '!android/www/node_modules' '!android/www/dist' '!android/app/build'
+git clone <repo>
+cd openclaw-android
+npm --prefix android/www ci
 ```
 
-## Estructura del proyecto
+---
 
-| Área | Ruta |
-|---|---|
-| Código Android | `android/app/src/main/java/com/openclaw/android` |
-| Instalador modular | `android/app/src/main/java/com/openclaw/android/installer` |
-| Entorno proot/Alpine | `android/app/src/main/java/com/openclaw/android/proot` |
-| Frontend WebView | `android/www/src` |
-| Tests Kotlin | `android/app/src/test` |
-| Tests React | `android/www/src/test` |
-| Documentación general | `docs/` |
-| Documentación Android | `android/docs/` |
+## 🚀 Flujo de trabajo
 
-## Estilo
+1. **Fork** el repositorio
+2. Crea una **rama** (`git checkout -b feature/mi-feature`)
+3. **Commit** tus cambios (`git commit -m "feat: ..."`)
+4. **Push** a la rama (`git push origin feature/mi-feature`)
+5. Abre un **Pull Request**
 
-- **Kotlin**: sigue patrones existentes, usa coroutines para E/S, no bloquees el hilo principal.
-- **React**: componentes funcionales, hooks enfocados, estado derivado cuando sea posible.
-- **Bridge**: todo método expuesto al WebView debe mantener contratos JSON simples y trazables.
-- **Shell embebido**: evita dependencias implícitas; el script corre dentro de Alpine vía proot.
-- **Docs**: mantén comandos copiables y referencias a rutas reales.
+> 💡 **Conventional Commits**: Usa `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:` como prefijos.
 
-## Antes del pull request
+---
 
-- El cambio compila o documentas por qué no pudiste verificarlo.
-- Los tests relevantes pasan.
-- No agregas archivos generados salvo que el build los requiera.
-- No incluyes notas personales, prompts temporales ni memoria de agente.
-- `README.md`, `docs/` y `android/docs/` describen el comportamiento real.
+## 🧪 Antes de enviar un PR
 
-## Reportar problemas
+- [ ] Los tests pasan localmente
+- [ ] El código sigue las reglas de `REGLAS_CRITICAS.md`
+- [ ] Los cambios en bridge tienen docs actualizados en `BRIDGE.md`
+- [ ] Los cambios en instalación actualizan `INSTALACION.md` y `troubleshooting.md`
+- [ ] No se modificaron assets generados (`assets/www/`) manualmente
 
-Incluye versión de Android, modelo/ABI, logs relevantes, fase de instalación afectada y pasos de reproducción. Para errores de seguridad, usa [SECURITY.md](SECURITY.md).
+```powershell
+# Verificar tests
+.\gradlew.bat :app:testDebugUnitTest
+npm --prefix www test -- --run
+
+# Verificar build completo
+.\gradlew.bat :app:buildWebUI
+.\gradlew.bat :app:compileDebugKotlin
+```
+
+---
+
+## 📚 Documentación
+
+Al cambiar componentes documentados, actualiza el documento correspondiente:
+
+| Si cambias... | Actualiza... |
+|:--------------|:-------------|
+| Bridge/métodos | `BRIDGE.md` |
+| Instalación/scripts | `INSTALACION.md` |
+| Gateway/proot | `GATEWAY.md` |
+| Terminal/sesiones | `TERMINAL.md` |
+| Frontend/componentes | `REACT_FRONTEND.md` |
+| Reglas de desarrollo | `REGLAS_CRITICAS.md` |
+
+---
+
+## 📐 Estilo de código
+
+- **Kotlin**: Sigue el estilo estándar de Kotlin + `@JavascriptInterface` para bridge
+- **React/TS**: ESLint + Prettier configurados en `android/www`
+- **Scripts shell**: Idempotentes, reportan `PHASE:<key>:<status>:<message>`
+
+---
+
+## 🐛 Reportar bugs
+
+Abre un issue con:
+- Descripción clara del problema
+- Pasos para reproducir
+- Comportamiento esperado vs real
+- Logs relevantes (`OpenClawLogsActivity`)
+- Modelo de dispositivo y versión de Android
