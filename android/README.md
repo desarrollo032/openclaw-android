@@ -1,15 +1,15 @@
 # Módulo Android
 
-Este directorio contiene el proyecto Android real de OpenClaw Android. Ejecuta Gradle desde aquí.
+Proyecto Android real de OpenClaw Android. Ejecuta Gradle desde aquí.
 
 ## Contenido
 
-```text
+```
 android/
-├── app/                  # Módulo com.openclaw.android
-├── docs/                 # Documentación técnica del módulo
-├── gradle/               # Wrapper Gradle
-├── www/                  # React/Vite WebView UI
+├── app/                  Módulo com.openclaw.android
+├── docs/                 Documentación técnica del módulo
+├── gradle/               Wrapper Gradle
+├── www/                  React/Vite WebView UI
 ├── gradlew(.bat)
 ├── settings.gradle.kts
 └── verify_alignment.ps1
@@ -17,10 +17,10 @@ android/
 
 ## Requisitos
 
-- Android SDK 35.
-- JDK 17+.
-- Node.js 22.
-- Dispositivo Android 12+ `arm64-v8a` para pruebas reales.
+- Android SDK 35
+- JDK 17+
+- Node.js 22
+- Dispositivo Android 12+ `arm64-v8a` para pruebas reales
 
 ## Build
 
@@ -31,11 +31,7 @@ npm --prefix www ci
 .\gradlew.bat :app:assembleDebug
 ```
 
-El APK debug queda en:
-
-```text
-android/app/build/outputs/apk/debug/
-```
+APK debug en: `android/app/build/outputs/apk/debug/`
 
 ## Tests
 
@@ -46,21 +42,28 @@ npm --prefix www test -- --run
 
 ## Arquitectura rápida
 
-- `OpenClawDashboardActivity`: WebView principal e inyección del bridge.
-- `AndroidBridge`: fachada `@JavascriptInterface`.
-- `installer/`: instalación por grupos.
-- `proot/`: Alpine, proot, scripts y extracción.
-- `OpenClawGatewayService`: gateway en foreground service.
-- `OpenClawTerminalActivity`: terminal PTY nativa.
+| Componente | Rol |
+|---|---|
+| `OpenClawDashboardActivity` | WebView principal e inyección del bridge |
+| `AndroidBridge` | Fachada `@JavascriptInterface` |
+| `installer/` | Instalación por grupos |
+| `proot/` | Alpine, proot, scripts y extracción |
+| `OpenClawGatewayService` | Gateway en foreground service |
+| `OpenClawTerminalActivity` | Terminal PTY nativa |
+| `OpenClawInstaller` | Fachada del instalador (delega en `InstallationOrchestrator`) |
+| `OpenClawLogsActivity` | Visor de logs del gateway (desde notificación) |
+| `OpenClawExtensions` | Utilidades: health-check, borrado recursivo seguro |
 
 ## Documentos internos
 
-- [Arquitectura](docs/ARQUITECTURA.md)
-- [Instalación](docs/INSTALACION.md)
-- [Bridge](docs/BRIDGE.md)
-- [Gateway](docs/GATEWAY.md)
-- [Terminal](docs/TERMINAL.md)
-- [Frontend React](docs/REACT_FRONTEND.md)
-- [Reglas críticas](docs/REGLAS_CRITICAS.md)
-- [Revisión y optimización](docs/REVIEW_OPTIMIZATION.md)
-- [Alineación 16 KB](GUIA_ALINEACION_16KB.md)
+| Documento | Descripción |
+|---|---|
+| [Arquitectura](docs/ARQUITECTURA.md) | Diseño del módulo |
+| [Instalación](docs/INSTALACION.md) | Proceso de instalación |
+| [Bridge](docs/BRIDGE.md) | Comunicación WebView ↔ Kotlin |
+| [Gateway](docs/GATEWAY.md) | Servicio de gateway |
+| [Terminal](docs/TERMINAL.md) | Terminal PTY |
+| [Frontend React](docs/REACT_FRONTEND.md) | UI React |
+| [Reglas críticas](docs/REGLAS_CRITICAS.md) | Reglas de desarrollo |
+| [Revisión y optimización](docs/REVIEW_OPTIMIZATION.md) | Deuda técnica |
+| [Alineación 16 KB](GUIA_ALINEACION_16KB.md) | Compatibilidad Android 15+ |

@@ -4,27 +4,23 @@ El frontend vive en `android/www` y se empaqueta como assets locales para WebVie
 
 ## Stack
 
-- React 19.
-- Vite 7.
-- TypeScript 5.
-- Tailwind CSS 4.
-- Lucide React.
-- Vitest, Testing Library y Playwright.
+- React 19 · Vite 7 · TypeScript 5 · Tailwind CSS 4 · Lucide React
+- Vitest · Testing Library · Playwright
 
 ## Estructura
 
-```text
+```
 android/www/src/
-├── api/          # clientes API
-├── components/   # componentes reutilizables
-├── hooks/        # estado compartido
-├── i18n/         # traducciones
-├── installer/    # tipos y hooks del setup
-├── lib/          # bridge, router y utilidades
-├── screens/      # pantallas
+├── api/          # Clientes HTTP
+├── components/   # UI reutilizable
+├── hooks/        # Estado compartido
+├── i18n/         # Traducciones
+├── installer/    # Tipos y hooks del setup
+├── lib/          # Bridge, router, utilidades
+├── screens/      # Pantallas
 ├── styles/       # CSS global
-├── test/         # tests y setup
-└── utils/        # helpers Android/WebView
+├── test/         # Tests
+└── utils/        # Helpers Android/WebView
 ```
 
 ## Build
@@ -34,39 +30,25 @@ npm --prefix android/www ci
 npm --prefix android/www run build
 ```
 
-Gradle ejecuta el build con:
-
-```powershell
-cd android
-.\gradlew.bat :app:buildWebUI
-```
+Gradle ejecuta el build mediante `:app:buildWebUI` y copia la salida a `android/app/src/main/assets/www`.
 
 ## Bridge
 
-Usa helpers de `src/lib/bridge.ts` para hablar con `window.OpenClaw`. En tests, mockea el bridge desde `src/test`.
+Usar helpers de `src/lib/bridge.ts` para comunicarse con `window.OpenClaw`. En tests, mockear el bridge desde `src/test/setup.ts`.
 
-## Pantallas principales
+## Pantallas
 
-- `Dashboard`
-- `Setup`
-- `Chat`
-- `Terminal`
-- `Logs`
-- `Memory`
-- `Skills`
-- `Channels`
-- `Settings*`
-
-## Instalador
-
-Componentes relevantes:
-
-- `InstallationCard`
-- `GroupCard`
-- `PhaseList`
-- `GroupProgressBar`
-- `PlatformSelector`
-- `LogViewer`
+| Pantalla | Ruta |
+|---|---|
+| Dashboard | `screens/Dashboard.tsx` |
+| Setup | `screens/Setup.tsx` |
+| Chat | `screens/Chat.tsx` |
+| Terminal | `screens/Terminal.tsx` |
+| Logs | `screens/Logs.tsx` |
+| Memory | `screens/Memory.tsx` |
+| Skills | `screens/Skills.tsx` |
+| Channels | `screens/Channels.tsx` |
+| Settings | `screens/Settings*.tsx` |
 
 ## Tests
 
@@ -77,8 +59,8 @@ npm --prefix android/www run lint
 
 ## Reglas
 
-- No acceder a `window.OpenClaw` directamente desde pantallas si existe helper.
-- Mantener textos traducibles en `i18n/locales`.
-- Evitar estado duplicado entre bridge y UI.
-- Probar hooks que escuchan eventos nativos.
-- No depender de red externa para cargar la app dentro del WebView.
+- No acceder a `window.OpenClaw` directamente si existe helper
+- Textos traducibles en `i18n/locales/`
+- Evitar estado duplicado entre bridge y UI
+- Probar hooks que escuchan eventos nativos
+- No depender de red externa para carga en WebView

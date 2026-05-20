@@ -1,52 +1,52 @@
-# Reglas críticas de desarrollo
+# Reglas críticas
 
-Estas reglas protegen las zonas más frágiles del proyecto.
+Reglas que protegen las zonas más frágiles del proyecto.
 
 ## Procesos
 
-- Usa `ProcessSupervisor` para procesos largos, gateway, comandos async y cleanup.
-- No uses `ProcessBuilder.start()` directo si necesitas timeout, logs o control de ciclo de vida.
-- Lee stdout y stderr para evitar bloqueos.
-- Mantén timeouts explícitos.
+- Usar `ProcessSupervisor` para procesos largos, gateway, comandos async y cleanup
+- No usar `ProcessBuilder.start()` directo si necesitas timeout, logs o control de ciclo de vida
+- Leer stdout y stderr para evitar bloqueos
+- Mantener timeouts explícitos
 
 ## Instalador
 
-- Todo script debe emitir `PHASE:<key>:<status>:<message>`.
-- Los pasos deben ser idempotentes.
-- Después de `apk add`, valida con `apk info -e` antes de marcar fallo definitivo.
-- No marques un grupo completo si falta una dependencia esencial.
+- Todo script debe emitir `PHASE:<key>:<status>:<message>`
+- Pasos idempotentes
+- Después de `apk add`, validar con `apk info -e` antes de marcar fallo definitivo
+- No marcar grupo completo si falta una dependencia esencial
 
 ## Bridge
 
-- Métodos `@JavascriptInterface` con argumentos simples.
-- Estructuras complejas como JSON string.
-- No exponer ejecución arbitraria sin gesto del usuario.
-- Documenta cada método nuevo en `BRIDGE.md`.
+- Métodos `@JavascriptInterface` con argumentos simples
+- Estructuras complejas como JSON string
+- No exponer ejecución arbitraria sin gesto del usuario
+- Documentar cada método nuevo en `BRIDGE.md`
 
 ## Frontend
 
-- Usa helpers de bridge.
-- Mantén mocks para tests.
-- No hagas fetch a assets remotos para la experiencia principal.
-- Mantén el build compatible con WebView local.
+- Usar helpers de bridge
+- Mantener mocks para tests
+- No hacer fetch a assets remotos para experiencia principal
+- Build compatible con WebView local
 
 ## Terminal
 
-- Respeta el límite de cuatro sesiones.
-- No bloquees la UI con comandos.
-- Usa throttling de logs.
-- Limpia sesiones al cerrar.
+- Respetar límite de cuatro sesiones
+- No bloquear UI con comandos
+- Throttling de logs
+- Limpiar sesiones al cerrar
 
 ## Seguridad
 
-- No loguear tokens.
-- No guardar secretos en Markdown.
-- No agregar prompts, memoria local ni notas personales al repo.
-- Mantener gateway local salvo decisión explícita de arquitectura.
+- No loguear tokens completos
+- No guardar secretos en Markdown
+- No agregar prompts, memoria local ni notas personales al repo
+- Gateway local salvo decisión explícita de arquitectura
 
 ## Build
 
-- El frontend debe compilar antes de copiar assets.
-- No editar `android/app/src/main/assets/www` manualmente si el cambio viene de `android/www/src`.
-- Verifica `:app:compileDebugKotlin` después de tocar Kotlin.
-- Verifica `npm run build` después de tocar React.
+- Frontend debe compilar antes de copiar assets
+- No editar `android/app/src/main/assets/www` manualmente si el cambio viene de `android/www/src`
+- Verificar `:app:compileDebugKotlin` después de tocar Kotlin
+- Verificar `npm run build` después de tocar React

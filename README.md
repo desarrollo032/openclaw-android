@@ -1,55 +1,30 @@
-<p align="center">
-  <img src="docs/images/openclaw.svg" alt="OpenClaw Logo" width="120" />
-</p>
-
-<h1 align="center">OpenClaw Android</h1>
-
-<p align="center">
-  <em>Ejecuta OpenClaw en Android con Alpine Linux aislado y frontend React</em>
-</p>
-
-<p align="center">
-  <img src="docs/images/openclaw_android.png" alt="OpenClaw Android" width="600" />
-</p>
-
-<p align="center">
-  <a href="#estado-actual">Estado</a> &bull;
-  <a href="#build-local">Build</a> &bull;
-  <a href="#documentaci%C3%B3n">Docs</a> &bull;
-  <a href="CONTRIBUTING.md">Contribuir</a>
-</p>
-
----
-
-## Qu&eacute; es
+# OpenClaw Android
 
 App Android nativa que ejecuta **OpenClaw** dentro de un entorno **Alpine Linux** aislado con `proot`. La interfaz es un frontend **React** empaquetado en un WebView y conectado a Kotlin mediante `window.OpenClaw`.
 
-<p align="center">
-  <img src="docs/images/openclaw_android_alpineLinux.png" alt="Alpine Linux" width="500" />
-</p>
+## Estado
 
-## Estado actual
-
-- App `com.openclaw.android` &mdash; `minSdk 31`, `targetSdk 35`, ABI `arm64-v8a`
-- Instalaci&oacute;n modular: base Alpine, frameworks Node/pnpm y plataformas
-- Frontend **React 19** + **Vite 7** + **Tailwind CSS 4** en `android/www`
-- Terminal **PTY** nativa basada en AARs de Termux, hasta cuatro sesiones
-- Gateway en foreground service con health-check, reinicio supervisado y token local
-- Tests unitarios Kotlin, tests React/Vitest y workflows de GitHub Actions
+| Componente | Detalle |
+|---|---|
+| App ID | `com.openclaw.android` |
+| SDK | `minSdk 31`, `targetSdk 35`, ABI `arm64-v8a` |
+| Instalación | Modular: Alpine → Node/pnpm → plataformas |
+| Frontend | React 19 + Vite 7 + Tailwind CSS 4 en `android/www` |
+| Terminal | PTY nativa basada en AARs de Termux, hasta 4 sesiones |
+| Gateway | Foreground service con health-check y reinicio supervisado |
 
 ## Estructura
 
 ```
 .
-├── .github/workflows/        CI: build, calidad, release
-├── docs/                     Documentaci&oacute;n general
+├── .github/workflows/    CI: build, calidad, release
+├── docs/                 Documentación general
 ├── android/
-│   ├── app/                  M&oacute;dulo Android/Kotlin
-│   ├── docs/                 Documentaci&oacute;n del m&oacute;dulo
-│   ├── gradle/               Wrapper y configuraci&oacute;n
-│   ├── www/                  UI React/Vite → assets/www
-│   └── gradlew(.bat)         Wrapper para builds locales
+│   ├── app/              Módulo Android/Kotlin
+│   ├── docs/             Documentación del módulo
+│   ├── gradle/           Wrapper y configuración
+│   ├── www/              UI React/Vite
+│   └── gradlew(.bat)
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
 └── SECURITY.md
@@ -64,9 +39,9 @@ npm --prefix www ci
 .\gradlew.bat :app:assembleDebug
 ```
 
-> El task `:app:buildWebUI` construye `android/www` y copia `dist/` a `assets/www`.
+El task `:app:buildWebUI` construye `android/www` y copia `dist/` a `assets/www`.
 
-## Verificaci&oacute;n r&aacute;pida
+## Verificación
 
 ```powershell
 cd android
@@ -74,15 +49,15 @@ cd android
 npm --prefix www test -- --run
 ```
 
-## Documentaci&oacute;n
+## Documentación
 
-| Recurso | Descripci&oacute;n |
+| Recurso | Descripción |
 |---|---|
-| [Documentaci&oacute;n t&eacute;cnica](docs/DOCUMENTACION_TECNICA.md) | Arquitectura y detalles t&eacute;cnicos |
-| [Testing](docs/TESTING.md) | Gu&iacute;a de pruebas |
+| [Documentación técnica](docs/DOCUMENTACION_TECNICA.md) | Arquitectura y detalles técnicos |
+| [Testing](docs/TESTING.md) | Guía de pruebas |
 | [Troubleshooting](docs/troubleshooting.md) | Problemas comunes |
-| [Arquitectura Android](android/docs/ARQUITECTURA.md) | Dise&ntilde;o del m&oacute;dulo |
-| [Bridge Android-React](android/docs/BRIDGE.md) | Comunicaci&oacute;n WebView ↔ Kotlin |
+| [Arquitectura Android](android/docs/ARQUITECTURA.md) | Diseño del módulo Android |
+| [Bridge Android-React](android/docs/BRIDGE.md) | Comunicación WebView ↔ Kotlin |
 | [Gateway](android/docs/GATEWAY.md) | Servicio de gateway |
 | [Terminal](android/docs/TERMINAL.md) | Terminal PTY |
 | [Frontend React](android/docs/REACT_FRONTEND.md) | UI React |

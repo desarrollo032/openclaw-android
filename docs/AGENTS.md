@@ -4,20 +4,20 @@ Guía para agentes y colaboradores automatizados que trabajan en este repositori
 
 ## Layout
 
-- Raíz: documentación, CI y `settings.gradle.kts` de conveniencia.
-- `android/`: proyecto Android real y Gradle wrapper.
-- `android/app/`: app Kotlin.
-- `android/www/`: frontend React/Vite.
-- `docs/`: documentación general.
-- `android/docs/`: documentación técnica específica del módulo Android.
+- **Raíz**: documentación, CI y `settings.gradle.kts` de conveniencia
+- **`android/`**: proyecto Android real y Gradle wrapper
+- **`android/app/`**: app Kotlin
+- **`android/www/`**: frontend React/Vite
+- **`docs/`**: documentación general
+- **`android/docs/`**: documentación técnica del módulo Android
 
 ## Reglas de edición
 
-- No elimines cambios de usuario.
-- No edites archivos generados o dependencias salvo que el task lo pida.
-- No agregues prompts, memoria de agente ni instrucciones locales al repo.
-- Si cambias instalación, gateway, bridge o terminal, actualiza docs relevantes.
-- Usa rutas reales y comandos verificables.
+- No elimines cambios de usuario
+- No edites archivos generados o dependencias salvo que el task lo pida
+- No agregues prompts, memoria de agente ni instrucciones locales al repo
+- Si cambias instalación, gateway, bridge o terminal, actualiza docs relevantes
+- Usa rutas reales y comandos verificables
 
 ## Comandos
 
@@ -33,19 +33,18 @@ npm --prefix www ci
 npm --prefix www run build
 npm --prefix www test -- --run
 
-# Markdown desde la raíz
-cd ..
+# Markdown
 npx --yes markdownlint-cli2 '.github/**/*.md' 'docs/**/*.md' '!node_modules' '!android/www/node_modules' '!android/www/dist' '!android/app/build'
 ```
 
-## Arquitectura que debes respetar
+## Arquitectura a respetar
 
-- Instalación en tres grupos: base, frameworks y plataformas.
-- Procesos largos supervisados con `ProcessSupervisor`.
-- Bridge dividido en setup, gateway, terminal y sistema.
-- UI React habla con Kotlin mediante `window.OpenClaw`.
-- Terminal PTY tiene límite de cuatro sesiones.
-- Frontend se construye antes de empaquetar assets Android.
+- Instalación en 2 grupos: base (Alpine + Node) y plataformas opcionales
+- Procesos largos supervisados con `ProcessSupervisor`
+- Bridge dividido en setup, gateway, terminal y sistema
+- UI React habla con Kotlin mediante `window.OpenClaw`
+- Terminal PTY con límite de 4 sesiones
+- Frontend se construye antes de empaquetar assets Android
 
 ## Documentación de referencia
 

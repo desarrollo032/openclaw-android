@@ -4,36 +4,38 @@ El proyecto usa tags Git para releases y un `version.properties` opcional leído
 
 ## Formato
 
-- Tags públicos: `vX.Y.Z`.
-- Pre-releases: `vX.Y.Z-beta.N` si aplica.
-- `VERSION_NAME`: versión sin prefijo `v`, por ejemplo `1.6.0`.
-- `VERSION_CODE`: entero creciente para Android.
+| Elemento | Formato |
+|---|---|
+| Tags públicos | `vX.Y.Z` |
+| Pre-releases | `vX.Y.Z-beta.N` |
+| `VERSION_NAME` | Versión sin prefijo `v` (ej. `1.6.0`) |
+| `VERSION_CODE` | Entero creciente para Android |
 
 ## Crear una versión
 
 1. Actualiza `CHANGELOG.md`.
 2. Crea o actualiza `android/version.properties`:
 
-```properties
-VERSION_CODE=6
-VERSION_NAME=1.6.0
-```
+   ```properties
+   VERSION_CODE=6
+   VERSION_NAME=1.6.0
+   ```
 
-1. Verifica el build:
+3. Verifica el build:
 
-```powershell
-cd android
-.\gradlew.bat :app:assembleDebug
-```
+   ```powershell
+   cd android
+   .\gradlew.bat :app:assembleDebug
+   ```
 
-1. Crea el tag:
+4. Crea el tag:
 
-```powershell
-git tag -a v1.6.0 -m "OpenClaw Android v1.6.0"
-git push origin v1.6.0
-```
+   ```powershell
+   git tag -a v1.6.0 -m "OpenClaw Android v1.6.0"
+   git push origin v1.6.0
+   ```
 
-El workflow `.github/workflows/release.yml` publica APK debug, `www.zip` y checksums cuando recibe un tag `v*`.
+El workflow `.github/workflows/release.yml` publica APK debug, `www.zip` y checksums al recibir un tag `v*`.
 
 ## Comandos útiles
 
@@ -45,7 +47,9 @@ git push origin :refs/tags/v1.6.0
 
 ## Archivos relacionados
 
-- `android/app/build.gradle.kts`: lee `version.properties`, configura SDK y empaqueta el frontend.
-- `.github/workflows/android-build.yml`: build de validación en `main` y pull requests.
-- `.github/workflows/release.yml`: publicación por tag.
-- `CHANGELOG.md`: cambios por versión.
+| Archivo | Propósito |
+|---|---|
+| `android/app/build.gradle.kts` | Lee version.properties, configura SDK, empaqueta frontend |
+| `.github/workflows/android-build.yml` | Build de validación en main y PRs |
+| `.github/workflows/release.yml` | Publicación por tag |
+| `CHANGELOG.md` | Cambios por versión |

@@ -4,21 +4,17 @@ Android 15+ exige que librerías nativas estén preparadas para páginas de memo
 
 ## Cuándo usarla
 
-- El build o Play Console advierte sobre alineación de librerías nativas.
-- Se actualizan `terminal-emulator.aar` o `terminal-view.aar`.
-- Se agregan nuevos `.so` a `android/app/src/main/jniLibs` o a dependencias.
+- El build o Play Console advierte sobre alineación de librerías nativas
+- Se actualizan `terminal-emulator.aar` o `terminal-view.aar`
+- Se agregan nuevos `.so` a `android/app/src/main/jniLibs` o a dependencias
 
-## Verificación rápida
-
-Desde `android/`:
+## Verificación
 
 ```powershell
+# Desde android/
 .\verify_alignment.ps1
-```
 
-Si quieres revisar un APK concreto:
-
-```powershell
+# Para un APK específico
 .\verify_alignment.ps1 -ApkPath app\build\outputs\apk\debug\app-debug.apk
 ```
 
@@ -32,31 +28,33 @@ npm --prefix www ci
 
 ## Si una librería falla
 
-1. Identifica el `.so` y su dependencia de origen.
-2. Actualiza el AAR o recompila la librería con toolchain compatible con 16 KB.
-3. Si usas CMake, agrega flags de linker compatibles:
+1. Identifica el `.so` y su dependencia de origen
+2. Actualiza el AAR o recompila la librería con toolchain compatible con 16 KB
+3. Agrega flags de linker:
 
-```cmake
-target_link_options(<target> PRIVATE "-Wl,-z,max-page-size=16384")
-```
+   **CMake:**
+   ```cmake
+   target_link_options(<target> PRIVATE "-Wl,-z,max-page-size=16384")
+   ```
 
-1. Si usas `ndk-build`, agrega:
+   **ndk-build:**
+   ```makefile
+   LOCAL_LDFLAGS += -Wl,-z,max-page-size=16384
+   ```
 
-```makefile
-LOCAL_LDFLAGS += -Wl,-z,max-page-size=16384
-```
-
-1. Reconstruye el APK y vuelve a ejecutar `verify_alignment.ps1`.
+4. Reconstruye el APK y vuelve a ejecutar `verify_alignment.ps1`
 
 ## Archivos relacionados
 
-- `android/verify_alignment.ps1`
-- `android/app/build.gradle.kts`
-- `android/app/libs/terminal-emulator.aar`
-- `android/app/libs/terminal-view.aar`
+| Archivo | Propósito |
+|---|---|
+| `android/verify_alignment.ps1` | Script de verificación |
+| `android/app/build.gradle.kts` | Configuración de build |
+| `android/app/libs/terminal-emulator.aar` | AAR de terminal |
+| `android/app/libs/terminal-view.aar` | AAR de vista de terminal |
 
 ## Criterio de aceptación
 
-- El APK compila.
-- El script no reporta `.so` problemáticos.
-- La terminal abre y crea sesión en un dispositivo `arm64-v8a`.
+- APK compila
+- Script no reporta `.so` problemáticos
+- Terminal abre y crea sesión en dispositivo `arm64-v8a`

@@ -1,57 +1,61 @@
-# Gestión del gateway
+# Gateway
 
-El gateway ejecuta OpenClaw dentro de Alpine y mantiene un endpoint local para la UI. Android lo maneja como foreground service para sobrevivir en segundo plano cuando el sistema lo permite.
+El gateway ejecuta OpenClaw dentro de Alpine y mantiene un endpoint local para la UI. Android lo maneja como foreground service para sobrevivir en segundo plano.
 
 ## Componentes
 
-- `OpenClawGatewayService`: lifecycle, notificación, proceso y health-check.
-- `GatewayBridge`: API para React.
-- `OpenClawProot`: construcción del comando dentro de Alpine.
-- `ProcessSupervisor`: reinicios, timeouts, cleanup y logs.
+| Componente | Rol |
+|---|---|
+| `OpenClawGatewayService` | Lifecycle, notificación, proceso, health-check |
+| `GatewayBridge` | API para React |
+| `OpenClawProot` | Construcción del comando proot |
+| `ProcessSupervisor` | Reinicios, timeouts, cleanup, logs |
 
 ## Ciclo de vida
 
-1. React llama `startGateway()`.
-2. Android inicia `OpenClawGatewayService`.
-3. El service construye el proceso vía `OpenClawProot`.
-4. `ProcessSupervisor` supervisa salida y reinicios.
-5. El bridge expone estado, URL, token, logs y uptime.
+1. React llama `startGateway()`
+2. Android inicia `OpenClawGatewayService`
+3. El service construye el proceso vía `OpenClawProot`
+4. `ProcessSupervisor` supervisa salida y reinicios
+5. El bridge expone estado, URL, token, logs y uptime
 
-## Estado
+## Estados
 
-Estados esperados:
-
-- `STARTING`
-- `READY`
-- `STOPPED`
-- `ERROR`
+| Estado | Descripción |
+|---|---|
+| `STARTING` | Iniciando proceso |
+| `READY` | Gateway operativo |
+| `RESTARTING` | Reiniciando |
+| `FAILED` | Error irrecuperable |
 
 ## Reinicios
 
-`ProcessSupervisor` limita reinicios por ventana temporal. Si se alcanza el límite, el gateway queda detenido hasta que el usuario intervenga o se reinicie la app.
+`ProcessSupervisor` limita reinicios por ventana temporal. Al alcanzar el límite, el gateway se detiene hasta intervención del usuario o reinicio de la app.
 
 ## Logs
 
-Los logs pasan por `OpenClawLogger` y por throttling para evitar saturar UI y disco. No registres tokens completos.
+Los logs pasan por `OpenClawLogger` con throttling para no saturar UI ni disco. Los tokens no se registran completos.
+
+`OpenClawLogsActivity` es un visor nativo de estos logs, accesible desde la notificación del foreground service. Permite copiar y limpiar los logs persistentes.
 
 ## Diagnóstico
 
-Desde terminal:
-
 ```sh
+# Desde terminal proot
 openclaw --version
 ```
 
-Desde React/bridge:
-
-- `getGatewayState()`
-- `getGatewayUrl()`
-- `getGatewayUptime()`
-- `getGatewayLogs()`
+```kotlin
+// Desde React/bridge
+getGatewayState()
+getGatewayUrl()
+getGatewayUptime()
+getGatewayLogs()
+```
 
 ## Reglas
 
-- No abrir el gateway a interfaces externas sin diseño de seguridad.
-- Mantener token local y redactado en logs.
-- Usar `ProcessSupervisor.kill("gateway")` para cleanup controlado.
-- No duplicar lógica de proceso fuera del service.
+- No abrir gateway a interfaces externas sin diseño de seguridad
+- Token local redactado en logs
+- Usar `ProcessSupervisor.kill("gateway")` para cleanup controlado
+- No duplicar lógica de proceso fuera del service
