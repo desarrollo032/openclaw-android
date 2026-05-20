@@ -5,7 +5,6 @@
 set -e
 
 ROOT_DIR="$(git rev-parse --show-toplevel)"
-ANDROID_DIR="$ROOT_DIR/android"
 
 # --- Kotlin checks (ktlint + detekt) ---
 
@@ -13,14 +12,14 @@ STAGED_KT=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.kts?$' 
 
 if [ -n "$STAGED_KT" ]; then
     echo "Running ktlint check..."
-    if ! (cd "$ANDROID_DIR" && ./gradlew ktlintCheck --daemon -q 2>/dev/null); then
+    if ! (cd "$ROOT_DIR" && ./gradlew ktlintCheck --daemon -q 2>/dev/null); then
         echo ""
         echo "ktlint check failed. Run './gradlew ktlintFormat' to auto-fix."
         exit 1
     fi
 
     echo "Running detekt..."
-    if ! (cd "$ANDROID_DIR" && ./gradlew detekt --daemon -q 2>/dev/null); then
+    if ! (cd "$ROOT_DIR" && ./gradlew detekt --daemon -q 2>/dev/null); then
         echo ""
         echo "detekt check failed. Fix the issues above before committing."
         exit 1
@@ -46,19 +45,19 @@ fi
 
 # --- WebView/React lint (www/) ---
 
-STAGED_TS=$(git diff --cached --name-only --diff-filter=ACM | grep -E 'android/www/.*\.(ts|tsx)$' || true)
+STAGED_TS=$(git diff --cached --name-only --diff-filter=ACM | grep -E 'www/.*\.(ts|tsx)$' || true)
 
 if [ -n "$STAGED_TS" ]; then
-    if [ -f "$ANDROID_DIR/www/node_modules/.bin/eslint" ]; then
+    if [ -f "$ROOT_DIR/www/node_modules/.bin/eslint" ]; then
         echo "Running ESLint on www/..."
-        STAGED_TS_REL=$(echo "$STAGED_TS" | sed 's|^android/www/||')
-        if ! (cd "$ANDROID_DIR/www" && npx eslint $STAGED_TS_REL 2>&1); then
+        STAGED_TS_REL=$(echo "$STAGED_TS" | sed 's|^www/||')
+        if ! (cd "$ROOT_DIR/www" && npx eslint $STAGED_TS_REL 2>&1); then
             echo ""
             echo "ESLint failed. Fix the issues above before committing."
             exit 1
         fi
     else
-        echo "Warning: www/node_modules not found. Run 'cd android/www && npm install'."
+        echo "Warning: www/node_modules not found. Run 'cd www && npm install'."
     fi
 fi
 
