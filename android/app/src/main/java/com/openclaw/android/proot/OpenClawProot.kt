@@ -77,6 +77,23 @@ class OpenClawProot(
     private val downloader by lazy { AlpineDownloader(rootfs, prootTmpDir) }
     val phaseTracker by lazy { InstallPhaseTracker(rootfs) }
 
+    /**
+     * Precarga los APKINDEX.tar.gz de los repositorios Alpine desde el HOST Android
+     * donde HTTPS funciona correctamente. Esto permite que `apk update --no-network`
+     * dentro de proot use los índices cacheados sin necesidad de conexión HTTPS
+     * desde el entorno proot (donde SSL puede fallar).
+     *
+     * Debe llamarse antes de ejecutar cualquier script de instalación dentro de proot.
+     */
+    fun preLoadApkIndices() {
+        val cacheApk = File(rootfs, "var/cache/apk")
+        cacheApk.mkdirs()
+        cacheApk.setWritable(true, false)
+        cacheApk.setReadable(true, false)
+        cacheApk.setExecutable(true, false)
+        downloadApkIndexFromHost(cacheApk, AlpineDownloader.ALPINE_BRANCH)
+    }
+
     // ── Estado ───────────────────────────────────────────────────────────────
 
     /** El rootfs Alpine está extraído y tiene un `bin/sh` ejecutable. */

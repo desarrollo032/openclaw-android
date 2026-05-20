@@ -102,7 +102,13 @@ class BaseEnvironmentInstaller(
             onProgress("Verificando proot...")
             if (!runSanityCheck(onProgress, onError)) return false
 
-            // Paso 4: Cargar plantilla y ejecutar script base dentro de proot
+            // Paso 4: Precargar APKINDEX desde el host Android (HTTPS funciona aquí,
+            // a diferencia de dentro de proot donde SSL puede fallar)
+            onProgress("PHASE:apk_update:start:Precargando índices APK desde host")
+            proot.preLoadApkIndices()
+            onProgress("PHASE:apk_update:ok:Índices APK precargados")
+
+            // Paso 5: Cargar plantilla y ejecutar script base dentro de proot
             val template = proot.context.assets.open("install/base-install.sh").bufferedReader().readText()
             val script = BaseInstallScript.generate(
                 template = template,

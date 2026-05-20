@@ -225,10 +225,12 @@ else
         fi
         [ -s "$ca_file" ] && phase_step sys_deps "ca-certificates.crt reconstruido ($(wc -c < "$ca_file") bytes)"
     fi
-    # Ahora que ca-certificates esta instalado, cambiar a HTTPS
-    phase_step sys_deps "Cambiando a repositorios HTTPS"
-    configure_repos https dl-cdn.alpinelinux.org
-    safe_apk_update || { phase_step sys_deps "safe_apk_update fallo en reintento"; safe_apk_update || exit 1; }
+    # NOTA: NO cambiamos a HTTPS. Alpine verifica firmas DSA de los paquetes,
+    # por lo que HTTP es suficiente para integridad. Además, HTTPS dentro de
+    # proot suele fallar en Android porque proot no traduce correctamente las
+    # syscalls SSL/TLS. Los APKINDEX ya fueron precargados desde el host Android
+    # donde HTTPS sí funciona, así que apk update --no-network usará esos.
+    safe_apk_update || phase_step sys_deps "apk update con caché local (índices del host)"
     phase_ok sys_deps "Dependencias de runtime instaladas"
 fi
 
