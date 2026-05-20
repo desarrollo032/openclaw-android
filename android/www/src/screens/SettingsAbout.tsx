@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { PageHeader } from '../components/PageHeader'
 import { callJson } from '../lib/bridge'
 
@@ -8,15 +8,14 @@ interface AppInfo {
   packageName?: string
 }
 
-export function SettingsAbout() {
-  const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
+function getAppInfo(): AppInfo | null {
+  try {
+    return callJson<AppInfo>('getAppInfo') ?? null
+  } catch { return null }
+}
 
-  useEffect(() => {
-    try {
-      const info = callJson<AppInfo>('getAppInfo')
-      if (info) setAppInfo(info)
-    } catch { /* bridge not available */ }
-  }, [])
+export function SettingsAbout() {
+  const [appInfo] = useState<AppInfo | null>(getAppInfo)
 
   const versionDisplay = appInfo?.versionName
     ? `${appInfo.versionName} (código ${appInfo.versionCode ?? '?'})`

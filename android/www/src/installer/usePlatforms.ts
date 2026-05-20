@@ -46,8 +46,6 @@ export function usePlatforms() {
     }
   }, []);
 
-  useEffect(() => { refresh(); }, [refresh]);
-
   // Suscribirse a eventos nativos para reflejar el resultado real.
   useEffect(() => {
     if (!bridge.isAvailable()) return;

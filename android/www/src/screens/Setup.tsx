@@ -65,7 +65,7 @@ export function Setup({ onComplete }: Props) {
               />
               {i < STEPS.length - 1 && (
                 <div
-                  className={`w-8 h-[2px] rounded-full ${
+                  className={`w-8 h-0.5 rounded-full ${
                     i < stepIdx ? 'bg-accent-light' : 'bg-glass-bg'
                   }`}
                 />

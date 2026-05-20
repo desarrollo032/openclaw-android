@@ -23,6 +23,10 @@ const QUICK = [
 
 const MAX_HISTORY = 50
 
+function sanitize(s: string) {
+  return s.replace(/[<>|;&$`\\]/g, '').trim()
+}
+
 export function Terminal() {
   const [history, setHistory] = useState<HistoryLine[]>([])
   const [input, setInput] = useState('')
@@ -37,30 +41,6 @@ export function Terminal() {
   const addLine = useCallback((line: HistoryLine) => {
     setHistory(prev => [...prev.slice(-200), line])
   }, [])
-
-  useEffect(() => {
-    outputRef.current?.scrollTo({ top: outputRef.current.scrollHeight, behavior: 'smooth' })
-  }, [history])
-
-  useEffect(() => {
-    // Listen for terminal:run events
-    const handler = (e: Event) => {
-      const cmd = (e as CustomEvent).detail
-      if (typeof cmd === 'string') executeCommand(cmd)
-    }
-    window.addEventListener('terminal:run', handler)
-    // Check for pending command
-    try {
-      const pending = sessionStorage.getItem('openclaw.pendingTerminalCommand')
-      if (pending) {
-        sessionStorage.removeItem('openclaw.pendingTerminalCommand')
-        executeCommand(pending)
-      }
-    } catch { /* */ }
-    return () => window.removeEventListener('terminal:run', handler)
-  }, [])
-
-  const sanitize = (s: string) => s.replace(/[<>|;&$`\\]/g, '').trim()
 
   const executeCommand = useCallback((raw: string) => {
     const cmd = sanitize(raw)
@@ -90,6 +70,22 @@ export function Terminal() {
       addLine({ type: 'error', text: `✖ Error: ${e instanceof Error ? e.message : String(e)}` })
     }
   }, [addLine])
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const cmd = (e as CustomEvent).detail;
+      if (typeof cmd === 'string') executeCommand(cmd);
+    };
+    window.addEventListener('terminal:run', handler);
+    try {
+      const pending = sessionStorage.getItem('openclaw.pendingTerminalCommand');
+      if (pending) {
+        sessionStorage.removeItem('openclaw.pendingTerminalCommand');
+        setTimeout(() => executeCommand(pending), 0);
+      }
+    } catch { /* */ }
+    return () => window.removeEventListener('terminal:run', handler);
+  }, [executeCommand]);
 
   const handleSubmit = () => {
     const cmd = input.trim()
@@ -184,8 +180,7 @@ export function Terminal() {
 
       {/* ── Output area ── */}
       <div ref={outputRef}
-        className="flex-1 overflow-y-auto mx-3 mb-2 rounded-xl bg-bg-code border border-glass-border font-mono text-[12px] leading-relaxed">
-        <div className="p-4 space-y-0.5 min-h-[120px]">
+        className="flex-1 overflow-y-auto mx-3 mb-2 rounded-xl bg-bg-code border border-glass-border font-mono text-[12px] leading-relaxed">          <div className="p-4 space-y-0.5 min-h-30">
           {history.length === 0 && (
             <div className="text-text-dim text-center py-8">
               <TerminalIcon size={24} className="mx-auto mb-2 opacity-30" />

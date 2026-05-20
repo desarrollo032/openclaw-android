@@ -4,7 +4,7 @@
  * Si hay plataformas disponibles para instalar, muestra botón de acción.
  */
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { bridge } from '../lib/bridge';
 import {
   Puzzle,
@@ -41,11 +41,8 @@ export function InstallationCard() {
     if (!bridge.isAvailable()) return;
     setChecking(true);
     try {
-      // Get group 2 (platforms) status
       const raw = bridge.callJson<Group2Response>('getGroup2Status');
       if (raw) setGroupStatus(raw);
-
-      // Get available platforms
       const platformsRaw = bridge.callJson<AvailablePlatformsResponse>('getAvailablePlatforms');
       if (platformsRaw?.platforms) {
         setPlatforms(platformsRaw.platforms.map(p => ({
@@ -55,7 +52,6 @@ export function InstallationCard() {
           recommended: p.recommended,
         })));
       } else {
-        // Fallback: from group status
         setPlatforms([
           { id: 'openclaw', name: 'OpenClaw Core', installed: raw?.isComplete === 'COMPLETE', recommended: true },
         ]);
@@ -63,8 +59,6 @@ export function InstallationCard() {
     } catch { /* */ }
     setChecking(false);
   }, []);
-
-  useEffect(() => { check(); }, [check]);
 
   const installPlatform = useCallback((id: string) => {
     if (!bridge.isAvailable() || installing) return;

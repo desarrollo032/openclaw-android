@@ -3,7 +3,7 @@ import { bridge } from "../lib/bridge"
 import { apiGet, OpenClawNetworkError, OpenClawAuthError, OpenClawGatewayError } from "../api/client"
 import { GatewayStatus } from "../components/GatewayStatus"
 import { InstallationCard } from "../components/InstallationCard"
-import { navigate } from "../lib/router"
+import { navigate } from "../lib/navigate"
 import { Play, Box, Terminal as TerminalIcon, Zap, Cpu, Activity, Star, RefreshCw, AlertTriangle, ArrowRight } from "lucide-react"
 
 interface AppInfo {
@@ -113,14 +113,14 @@ export function Dashboard() {
     const onGatewayReady = () => { void refreshVersions() }
     window.addEventListener("android:onGatewayReady", onGatewayReady)
     window.addEventListener("onGatewayReady", onGatewayReady)
-    void refreshVersions()
+    const t0 = setTimeout(() => void refreshVersions(), 0)
     const t1 = setTimeout(() => void refreshVersions(), 2000)
     const t2 = setTimeout(() => void refreshVersions(), 5000)
     return () => {
       window.removeEventListener("onMigrationFilePicked", onFilePicked)
       window.removeEventListener("android:onGatewayReady", onGatewayReady)
       window.removeEventListener("onGatewayReady", onGatewayReady)
-      clearTimeout(t1); clearTimeout(t2)
+      clearTimeout(t0); clearTimeout(t1); clearTimeout(t2)
     }
   }, [refreshVersions])
 

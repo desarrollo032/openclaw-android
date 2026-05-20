@@ -143,7 +143,8 @@ export function App() {
     if (!setupState.installed && !path.startsWith('/setup')) { navigate('/setup'); return }
     if (setupState.installed && !setupState.onboarded && !path.startsWith('/setup')) {
       bridge.call('launchInteractiveCommand', 'openclaw onboard')
-      setSetupState({ ...setupState, onboarded: true })
+      const id = setTimeout(() => setSetupState({ ...setupState, onboarded: true }), 0)
+      return () => clearTimeout(id)
     }
   }, [setupState, path, navigate])
 

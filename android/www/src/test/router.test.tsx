@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { Router, useRoute, Route, navigate } from '../lib/router'
+import { Router, useRoute, Route } from '../lib/router'
+import { navigate } from '../lib/navigate'
 
 // Componente de prueba que usa el router
 function TestComponent() {

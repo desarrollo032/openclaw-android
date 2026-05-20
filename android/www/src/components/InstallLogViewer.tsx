@@ -1,24 +1,26 @@
 /**
- * LogViewer
- * Visor de logs en vivo tipo terminal, con auto-scroll y número máximo de líneas.
- * Optimizado: Se suscribe directamente a los eventos de progreso y actualiza el DOM
+ * InstallLogViewer
+ * Visor de logs en vivo del instalador, con auto-scroll y límite de líneas.
+ * Se suscribe a eventos nativos `onInstallProgress` y actualiza el DOM
  * de forma imperativa para evitar renders masivos en React.
+ *
+ * @see EnvironmentInstallCard — único consumidor de este componente.
  */
 
 import { useEffect, useRef, useImperativeHandle, forwardRef } from 'react';
 import { bridge } from '../lib/bridge';
 
-interface LogViewerProps {
+interface InstallLogViewerProps {
   maxHeight?: string;
   placeholder?: string;
   className?: string;
 }
 
-export interface LogViewerRef {
+export interface InstallLogViewerRef {
   clear(): void;
 }
 
-export const LogViewer = forwardRef<LogViewerRef, LogViewerProps>(({
+export const InstallLogViewer = forwardRef<InstallLogViewerRef, InstallLogViewerProps>(({
   maxHeight = '140px',
   placeholder = 'Esperando salida del instalador…',
   className = '',
@@ -29,7 +31,6 @@ export const LogViewer = forwardRef<LogViewerRef, LogViewerProps>(({
 
   const clear = () => {
     if (containerRef.current) {
-      // Remover todas las líneas de log excepto el placeholder y el endRef
       const children = Array.from(containerRef.current.children);
       children.forEach((child) => {
         if (child !== placeholderRef.current && child !== endRef.current) {
@@ -47,34 +48,29 @@ export const LogViewer = forwardRef<LogViewerRef, LogViewerProps>(({
   }));
 
   useEffect(() => {
-    // Suscribirse a los eventos de progreso de instalación
     const handleProgress = (data: unknown) => {
       const e = data as { logLine?: string; message?: string };
       const line = e.logLine || e.message || '';
       if (!line || !containerRef.current) return;
 
-      // Ocultar placeholder si está visible
       if (placeholderRef.current) {
         placeholderRef.current.style.display = 'none';
       }
 
-      // Crear nuevo nodo para la línea de log
       const div = document.createElement('div');
       div.className = 'break-all whitespace-pre-wrap';
       div.innerText = line;
 
-      // Insertar antes del endRef
       if (endRef.current) {
         containerRef.current.insertBefore(div, endRef.current);
       } else {
         containerRef.current.appendChild(div);
       }
 
-      // Limitar a las últimas 100 líneas en el DOM
       const MAX_LINES = 100;
       const children = Array.from(containerRef.current.children);
       const logDivs = children.filter(
-        child => child !== placeholderRef.current && child !== endRef.current
+        child => child !== placeholderRef.current && child !== endRef.current,
       );
 
       if (logDivs.length > MAX_LINES) {
@@ -84,7 +80,6 @@ export const LogViewer = forwardRef<LogViewerRef, LogViewerProps>(({
         }
       }
 
-      // Auto-scroll
       endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
     };
 
@@ -109,4 +104,4 @@ export const LogViewer = forwardRef<LogViewerRef, LogViewerProps>(({
   );
 });
 
-LogViewer.displayName = 'LogViewer';
+InstallLogViewer.displayName = 'InstallLogViewer';

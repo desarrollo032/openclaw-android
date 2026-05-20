@@ -83,10 +83,11 @@ export function useGatewayStatus(): UseGatewayStatusResult {
 
   useEffect(() => {
     mountedRef.current = true
-    fetch(false)
+    const t0 = setTimeout(() => fetch(false), 0)
     const id = setInterval(() => fetch(true), POLL_INTERVAL)
     return () => {
       mountedRef.current = false
+      clearTimeout(t0)
       clearInterval(id)
     }
   }, [fetch])

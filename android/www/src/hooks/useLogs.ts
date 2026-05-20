@@ -50,10 +50,11 @@ export function useLogs(lines = 100): UseLogsResult {
 
   useEffect(() => {
     mountedRef.current = true
-    refresh()
+    const t0 = setTimeout(() => refresh(), 0)
     const id = setInterval(refresh, AUTO_REFRESH_MS)
     return () => {
       mountedRef.current = false
+      clearTimeout(t0)
       clearInterval(id)
     }
   }, [refresh])

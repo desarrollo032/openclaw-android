@@ -30,7 +30,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { GroupCard } from './GroupCard';
-import { LogViewer, type LogViewerRef } from './LogViewer';
+import { InstallLogViewer, type InstallLogViewerRef } from './InstallLogViewer';
 import { ChannelSelector } from './ChannelSelector';
 import { InstallErrorBanner } from './InstallErrorBanner';
 import { PHASE_LABELS, ENV_PHASES } from '../installer/constants';
@@ -45,9 +45,21 @@ interface EnvironmentInstallCardProps {
 export function EnvironmentInstallCard({
   onComplete,
 }: EnvironmentInstallCardProps) {
-  // ── State ──
-  const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(null);
-  const [phaseStatus, setPhaseStatus] = useState<Record<string, PhaseInfo>>({});
+  // ── State (datos iniciales sincrónicos) ──
+  const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(() => {
+    if (!bridge.isAvailable()) return null;
+    return bridge.callJson<SetupStatus>('getSetupStatus') ?? null;
+  });
+  const [phaseStatus, setPhaseStatus] = useState<Record<string, PhaseInfo>>(() => {
+    if (!bridge.isAvailable()) return {};
+    const r = bridge.callJson<{ phases: string[] }>('getInstallPhases');
+    if (!r?.phases) return {};
+    const map: Record<string, PhaseInfo> = {};
+    for (const k of r.phases) {
+      map[k] = { key: k, state: 'done', message: 'Completado', completed: true };
+    }
+    return map;
+  });
   const [installing, setInstalling] = useState(false);
   const [error, setError] = useState('');
   const [errorPhase, setErrorPhase] = useState<string | null>(null);
@@ -55,7 +67,7 @@ export function EnvironmentInstallCard({
   const [hasLogs, setHasLogs] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
   const [confirmBypass, setConfirmBypass] = useState(false);
-  const logViewerRef = useRef<LogViewerRef | null>(null);
+  const logViewerRef = useRef<InstallLogViewerRef | null>(null);
 
   const loading = bridge.isAvailable() && setupStatus === null;
   const isReady = setupStatus?.envReady === true || setupStatus?.bootstrapInstalled === true;
@@ -64,23 +76,6 @@ export function EnvironmentInstallCard({
   const envState = computeGroupState(envPhases);
   const hasPartialProgress = envState.done > 0;
   const hasError = envState.isComplete === 'ERROR';
-
-  // ── Init: load status from bridge ──
-  useEffect(() => {
-    if (!bridge.isAvailable()) return;
-    const s = bridge.callJson<SetupStatus>('getSetupStatus');
-    if (s) setSetupStatus(s);
-
-    // Load completed phases
-    const r = bridge.callJson<{ phases: string[] }>('getInstallPhases');
-    if (r?.phases) {
-      const map: Record<string, PhaseInfo> = {};
-      for (const k of r.phases) {
-        map[k] = { key: k, state: 'done', message: 'Completado', completed: true };
-      }
-      setPhaseStatus(map);
-    }
-  }, []);
 
   // ── Bridge helpers ──
   const refreshStatus = useCallback((): SetupStatus | null => {
@@ -337,7 +332,7 @@ export function EnvironmentInstallCard({
               {showLogs ? 'Ocultar logs' : 'Ver logs'}
             </button>
             <div style={{ display: showLogs ? 'block' : 'none' }}>
-              <LogViewer
+              <InstallLogViewer
                 ref={logViewerRef}
                 maxHeight="120px"
                 placeholder="Esperando salida del instalador…"

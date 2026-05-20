@@ -7,6 +7,22 @@ import { bridge, callJson, on, off } from '../lib/bridge'
 import { RefreshCw, Search, Check, Thermometer, Braces, AlertCircle, Settings2, Wrench, Battery, Package, Info, Globe, Trash2, ChevronRight, Sliders, Cpu, HardDrive, Bell, Database, Settings as SettingsIcon, Shield } from 'lucide-react'
 import { SectionHeader } from '../components/SectionHeader'
 
+function SettingRow({ icon: Icon, label, desc, onClick }: { icon: React.ElementType; label: string; desc: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick}
+      className="w-full flex items-center gap-3.5 px-4 py-3.5 rounded-xl hover:bg-glass-bg transition-all text-left group">
+      <div className="w-9 h-9 rounded-xl bg-glass-bg flex items-center justify-center group-hover:bg-accent-soft transition-colors">
+        <Icon size={16} className="text-text-secondary group-hover:text-accent transition-colors" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="text-sm font-semibold text-text-primary group-hover:text-accent transition-colors">{label}</div>
+        <div className="text-[11px] text-text-muted mt-0.5">{desc}</div>
+      </div>
+      <ChevronRight size={14} className="text-text-dim group-hover:text-text-secondary transition-colors" />
+    </button>
+  )
+}
+
 export function Settings() {
   const { navigate } = useRoute()
   const [models, setModels] = useState<ModelEntry[]>([])
@@ -19,19 +35,18 @@ export function Settings() {
   const [saved, setSaved] = useState('')
   const [locale, setLocaleState] = useState(getLocale())
   const { health } = useGatewayStatus()
-  const [alpineReady, setAlpineReady] = useState<boolean | null>(null)
-  const [alpineAvailable, setAlpineAvailable] = useState(false)
+  const [alpineReady] = useState<boolean | null>(() => {
+    if (!bridge.isAvailable()) return null
+    const s = callJson<{ bootstrapInstalled: boolean; alpineReady: boolean; alpineAvailable: boolean }>('getSetupStatus')
+    return s?.alpineReady ?? null
+  })
+  const [alpineAvailable] = useState(() => {
+    if (!bridge.isAvailable()) return false
+    const s = callJson<{ bootstrapInstalled: boolean; alpineReady: boolean; alpineAvailable: boolean }>('getSetupStatus')
+    return s?.alpineAvailable ?? false
+  })
   const [confirmReinstall, setConfirmReinstall] = useState(false)
   const [reinstalling, setReinstalling] = useState(false)
-
-  useEffect(() => {
-    if (!bridge.isAvailable()) return
-    const s = callJson<{ bootstrapInstalled: boolean; alpineReady: boolean; alpineAvailable: boolean }>('getSetupStatus')
-    if (s) {
-      setAlpineReady(s.alpineReady)
-      setAlpineAvailable(s.alpineAvailable)
-    }
-  }, [])
 
   // Escuchar eventos de instalación para resetear estado
   useEffect(() => {
@@ -67,7 +82,7 @@ export function Settings() {
     setLoading(false)
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { const t = setTimeout(() => { void load() }, 0); return () => clearTimeout(t) }, [load])
 
   const saveConfig = async (patch: Record<string, unknown>) => {
     const ok = await patchGatewayConfig(patch as never)
@@ -91,22 +106,6 @@ export function Settings() {
     (selectedProvider === 'all' || m.provider === selectedProvider) &&
     (m.name.toLowerCase().includes(search.toLowerCase()) || m.id.toLowerCase().includes(search.toLowerCase()))
   )
-
-  function SettingRow({ icon: Icon, label, desc, onClick }: { icon: React.ElementType; label: string; desc: string; onClick: () => void }) {
-    return (
-      <button onClick={onClick}
-        className="w-full flex items-center gap-3.5 px-4 py-3.5 rounded-xl hover:bg-glass-bg transition-all text-left group">
-        <div className="w-9 h-9 rounded-xl bg-glass-bg flex items-center justify-center group-hover:bg-accent-soft transition-colors">
-          <Icon size={16} className="text-text-secondary group-hover:text-accent transition-colors" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-semibold text-text-primary group-hover:text-accent transition-colors">{label}</div>
-          <div className="text-[11px] text-text-muted mt-0.5">{desc}</div>
-        </div>
-        <ChevronRight size={14} className="text-text-dim group-hover:text-text-secondary transition-colors" />
-      </button>
-    )
-  }
 
   const gatewayVer = health ? `${(health as unknown as Record<string, unknown>)?.version ?? '—'}` : '—'
 

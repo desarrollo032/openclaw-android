@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { bridge } from '../lib/bridge'
 import { useGatewayStatus } from '../hooks/useGatewayStatus'
 import { Activity, Wifi, WifiOff, X } from 'lucide-react'
-import { LogsViewer } from '../components/LogsViewer'
+import { GatewayLogViewer } from '../components/GatewayLogViewer'
 import { SearchInput } from '../components/SearchInput'
 import { CopyButton } from '../components/CopyButton'
 import { EmptyState } from '../components/EmptyState'
@@ -32,9 +32,9 @@ function NativeLogsPane() {
   }, [])
 
   useEffect(() => {
-    loadLogs()
+    const t = setTimeout(() => loadLogs(), 0)
     const id = setInterval(loadLogs, 4000)
-    return () => clearInterval(id)
+    return () => { clearTimeout(t); clearInterval(id) }
   }, [loadLogs])
 
   useEffect(() => {
@@ -135,7 +135,7 @@ export function Logs() {
       {tab === 'native' ? (
         <NativeLogsPane />
       ) : online ? (
-        <LogsViewer />
+        <GatewayLogViewer />
       ) : (
         <div className="card p-8 text-center">
           <div className="w-12 h-12 rounded-2xl bg-red-soft flex items-center justify-center mx-auto mb-3">

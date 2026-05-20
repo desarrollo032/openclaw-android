@@ -5,10 +5,10 @@ export function TerminalView() {
   const [cols, setCols] = useState(80)
   const [rows, setRows] = useState(24)
   const [statusMsg, setStatusMsg] = useState('')
-  const [bridgeModule, setBridgeModule] = useState<any>(null)
+  const [bridgeModule, setBridgeModule] = useState<{ call: (...args: unknown[]) => unknown } | null>(null)
 
   useEffect(() => {
-    import('../lib/bridge').then(m => setBridgeModule(m.bridge)).catch(() => {})
+    import('../lib/bridge').then(m => setBridgeModule(m.bridge as { call: (...args: unknown[]) => unknown })).catch(() => {})
   }, [])
 
   const togglePty = () => {

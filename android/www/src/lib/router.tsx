@@ -33,6 +33,7 @@ export function Router({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={{ path, navigate }}>{children}</Ctx.Provider>
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useRoute(): RouterContext {
   return useContext(Ctx)
 }
@@ -44,8 +45,4 @@ export function Route({ path, children }: { path: string; children: ReactNode })
     return <>{children}</>
   }
   return null
-}
-
-export function navigate(hash: string) {
-  window.location.hash = hash
 }

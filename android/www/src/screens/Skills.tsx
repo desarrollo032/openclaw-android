@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { bridge } from '../lib/bridge'
 import { Zap, RefreshCw, Terminal as TerminalIcon } from 'lucide-react'
 import { Skeleton } from '../components/Skeleton'
@@ -15,19 +15,20 @@ const BUILT_IN_SKILLS = [
   { name: 'web', description: 'Búsqueda y navegación web', builtin: true },
 ]
 
-export function Skills() {
-  const [installedSkills, setInstalledSkills] = useState<string[]>([])
-  const [loading, setLoading] = useState(true)
-  const [actionMsg, setActionMsg] = useState('')
+function getInstalledFromBridge(): string[] {
+  if (!bridge.isAvailable()) return []
+  try {
+    const s = bridge.callJson<{ bootstrapInstalled?: boolean }>('getSetupStatus')
+    return s?.bootstrapInstalled ? ['bash', 'code', 'edit', 'glob', 'read'] : []
+  } catch {
+    return []
+  }
+}
 
-  useEffect(() => {
-    if (!bridge.isAvailable()) { setLoading(false); return }
-    try {
-      const s = bridge.callJson<{ bootstrapInstalled?: boolean }>('getSetupStatus')
-      setInstalledSkills(s?.bootstrapInstalled ? ['bash', 'code', 'edit', 'glob', 'read'] : [])
-    } catch { /* */ }
-    setLoading(false)
-  }, [])
+export function Skills() {
+  const [installedSkills, setInstalledSkills] = useState<string[]>(getInstalledFromBridge)
+  const [loading, setLoading] = useState(false)
+  const [actionMsg, setActionMsg] = useState('')
 
   const refresh = () => {
     setLoading(true)

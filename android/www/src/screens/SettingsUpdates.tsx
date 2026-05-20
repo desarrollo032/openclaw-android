@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useCallback, useEffect } from 'react'
 import { useRoute } from '../lib/router'
 import { Package, RefreshCw, Download, Upload, ExternalLink, AlertCircle, FileDown, ChevronDown, CheckCircle2, XCircle, Play, Loader } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
@@ -47,21 +47,17 @@ type InstallState =
 
 export function SettingsUpdates() {
   const { navigate } = useRoute()
-  const [appInfo, setAppInfo] = useState<AppInfo | null>(null)
+  const [appInfo] = useState<AppInfo | null>(() => {
+    try {
+      return bridge.callJson<AppInfo>('getAppInfo') ?? null
+    } catch { return null }
+  })
   const [latestRelease, setLatestRelease] = useState<GitHubRelease | null>(null)
   const [checking, setChecking] = useState(false)
   const [fetchError, setFetchError] = useState<string | null>(null)
   const [showReleaseNotes, setShowReleaseNotes] = useState(false)
   const [install, setInstall] = useState<InstallState>({ phase: 'idle' })
   const [quickInstalling, setQuickInstalling] = useState(false)
-
-  /* ── App info on mount ── */
-  useEffect(() => {
-    try {
-      const info = bridge.callJson<AppInfo>('getAppInfo')
-      if (info) setAppInfo(info)
-    } catch { /* bridge not available */ }
-  }, [])
 
   /* ── Escuchar eventos nativos de instalación ── */
   useEffect(() => {

@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 
-// @ts-ignore - Incompatibilidad de tipos entre vite y vitest (no afecta ejecución)
+// @ts-expect-error - Incompatibilidad de tipos entre vite y vitest (no afecta ejecución)
 export default defineConfig({
   plugins: [react()],
   test: {
