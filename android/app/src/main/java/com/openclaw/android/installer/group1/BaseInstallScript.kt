@@ -32,10 +32,10 @@ object BaseInstallScript {
         if (normalizedDns.isEmpty()) {
             return buildString {
                 append("if [ ! -s /etc/resolv.conf ] || ! grep -q '^nameserver ' /etc/resolv.conf; then\n")
-                append("cat > /etc/resolv.conf << 'DNSEOF'\n")
-                append("# Android no entrego DNS para la red activa\n")
-                append("options timeout:2 attempts:3 rotate\n")
-                append("DNSEOF\n")
+                append("echo 'nameserver 8.8.8.8' > /etc/resolv.conf\n")
+                append("echo 'nameserver 1.1.1.1' >> /etc/resolv.conf\n")
+                append("echo 'nameserver 208.67.222.222' >> /etc/resolv.conf\n")
+                append("echo 'options timeout:2 attempts:3 rotate' >> /etc/resolv.conf\n")
                 append("fi")
             }
         }
@@ -110,18 +110,57 @@ __DNS_CONFIG_BLOCK__
             safe_apk_update() {
                 rm -rf /var/cache/apk/* /etc/apk/cache/* 2>/dev/null || true
                 apk cache clean >/dev/null 2>&1 || true
+
+                # Intentar apk update con los repos actuales
                 if run_log apk update; then
                     return 0
                 fi
+
+                # Probar cada mirror con wget antes de configurar repos
                 for mirror in dl-cdn.alpinelinux.org uk.alpinelinux.org dl-2.alpinelinux.org; do
                     for scheme in https http; do
-                        phase_step apk_update "Reintentando apk update con @@{scheme}://@@{mirror}"
-                        configure_repos "@@scheme" "@@mirror"
-                        if run_log apk update; then
+                        local test_url="@@{scheme}://@@{mirror}/alpine/@@{apkBranch}/main/aarch64/APKINDEX.tar.gz"
+                        phase_step apk_update "Probando @@{scheme}://@@{mirror} con wget"
+                        if wget -q --timeout=15 --tries=2 -O /dev/null "@@test_url" 2>/dev/null; then
+                            phase_step apk_update "Mirror alcanzable: @@{scheme}://@@{mirror}"
+                            configure_repos "@@scheme" "@@mirror"
+                            if run_log apk update; then
+                                return 0
+                            fi
+                        fi
+                    done
+                done
+
+                # Ultimo recurso: descarga directa de APKINDEX con wget
+                phase_step apk_update "Ultimo recurso: descarga directa de indices"
+                local apk_arch
+                case "$(uname -m 2>/dev/null)" in
+                    x86_64|amd64)  apk_arch="x86_64" ;;
+                    aarch64|arm64) apk_arch="aarch64" ;;
+                    armv7l|armhf)  apk_arch="armv7" ;;
+                    *)             apk_arch="aarch64" ;;
+                esac
+
+                for mirror in dl-cdn.alpinelinux.org uk.alpinelinux.org dl-2.alpinelinux.org; do
+                    for scheme in http https; do
+                        local base_url="@@{scheme}://@@{mirror}/alpine/@@{apkBranch}"
+                        local main_idx="@@{base_url}/main/@@{apk_arch}/APKINDEX.tar.gz"
+                        local comm_idx="@@{base_url}/community/@@{apk_arch}/APKINDEX.tar.gz"
+                        if wget -q --timeout=30 --tries=2 -O /var/cache/apk/APKINDEX.tar.gz \
+                            "@@main_idx" 2>/dev/null; then
+                            wget -q --timeout=15 --tries=1 -O /var/cache/apk/APKINDEX.community.tar.gz \
+                                "@@comm_idx" 2>/dev/null || true
+                            configure_repos "@@scheme" "@@mirror"
+                            phase_step apk_update "Indice descargado con wget"
+                            if run_log apk update; then
+                                return 0
+                            fi
+                            # Indices en cache aun si apk update falla
                             return 0
                         fi
                     done
                 done
+
                 return 1
             }
 

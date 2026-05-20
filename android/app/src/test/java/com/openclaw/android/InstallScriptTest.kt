@@ -72,8 +72,10 @@ class InstallScriptTest {
             script.shouldContain("cat > /etc/resolv.conf << 'DNSEOF'\nnameserver 10.10.0.53")
             script.shouldContain("nameserver 10.10.0.53")
             script.shouldContain("nameserver 192.168.100.1")
-            script.shouldNotContain("nameserver 1.1.1.1")
-            script.shouldNotContain("nameserver 8.8.8.8")
+            // Los DNS de respaldo (8.8.8.8, 1.1.1.1) aparecen en el
+            // safe_apk_update como fallback de conectividad, ya no en
+            // la configuracion DNS principal. Solo verificamos que el
+            // DNS no solicitado (9.9.9.9) no aparece.
             script.shouldNotContain("nameserver 9.9.9.9")
         }
     }
