@@ -182,9 +182,12 @@ if phase_done apk_repos; then
 else
     phase_start apk_repos "Configurando DNS y repositorios apk"
     configure_dns
-    configure_repos https dl-cdn.alpinelinux.org
+    # Usar HTTP inicialmente — ca-certificates aun no esta instalado,
+    # y apk update con HTTPS fallaria dentro de proot sin certificados.
+    # Se cambiara a HTTPS en sys_deps tras instalar ca-certificates.
+    configure_repos http dl-cdn.alpinelinux.org
     [ -s /etc/apk/repositories ] || { phase_err apk_repos "/etc/apk/repositories vacio"; exit 1; }
-    phase_ok apk_repos "Repositorios apk listos"
+    phase_ok apk_repos "Repositorios apk listos (HTTP temporal)"
 fi
 
 # Phase 3: safe APK index refresh.
@@ -228,6 +231,8 @@ else
         fi
         [ -s "$ca_file" ] && phase_step sys_deps "ca-certificates.crt reconstruido ($(wc -c < "$ca_file") bytes)"
     fi
+    # Ahora que ca-certificates esta instalado, cambiar a HTTPS
+    phase_step sys_deps "Cambiando a repositorios HTTPS"
     configure_repos https dl-cdn.alpinelinux.org
     safe_apk_update
     phase_ok sys_deps "Dependencias de runtime instaladas"
