@@ -1,4 +1,4 @@
-package com.openclaw.android.installer.group3
+package com.openclaw.android.installer.group2
 
 /**
  * PlatformRegistry — Registro central de plataformas instalables.
@@ -8,7 +8,9 @@ package com.openclaw.android.installer.group3
  *
  *   PlatformRegistry.register(MyCustomPlugin())
  *
- * La UI las mostrará automáticamente en el selector del Grupo 3.
+ * La UI las mostrará automáticamente en el selector del Grupo 2.
+ *
+ * Ahora forma parte del Grupo 2 (plataformas opcionales), no del antiguo Grupo 3.
  */
 object PlatformRegistry {
 

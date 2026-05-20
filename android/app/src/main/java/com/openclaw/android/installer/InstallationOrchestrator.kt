@@ -3,10 +3,10 @@ package com.openclaw.android.installer
 import android.content.Context
 import com.openclaw.android.OpenClawLogger
 import com.openclaw.android.installer.group1.BaseEnvironmentInstaller
-import com.openclaw.android.installer.group2.FrameworkInstaller
-import com.openclaw.android.installer.group3.OpenClawPlugin
-import com.openclaw.android.installer.group3.PlatformPlugin
-import com.openclaw.android.installer.group3.PlatformRegistry
+import com.openclaw.android.installer.group1.FrameworkInstaller
+import com.openclaw.android.installer.group2.OpenClawPlugin
+import com.openclaw.android.installer.group2.PlatformPlugin
+import com.openclaw.android.installer.group2.PlatformRegistry
 import com.openclaw.android.installer.model.GroupProgress
 import com.openclaw.android.installer.model.InstallGroup
 import com.openclaw.android.installer.model.PhaseState

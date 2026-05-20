@@ -133,7 +133,7 @@ object OpenClawInstaller {
             onError = onError
         )
         val anyInstalled = platformIds.any { id ->
-            com.openclaw.android.installer.group3.PlatformRegistry.getById(id)
+            com.openclaw.android.installer.group2.PlatformRegistry.getById(id)
                 ?.isInstalled(proot) == true
         }
         if (anyInstalled) onComplete() else onError("Ninguna plataforma quedó instalada")

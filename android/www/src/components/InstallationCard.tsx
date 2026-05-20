@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { PlatformInfo } from '../installer/types';
 
-interface Group3Response {
+interface Group2Response {
   groupId: string;
   title: string;
   isComplete: string;
@@ -31,7 +31,7 @@ interface AvailablePlatformsResponse {
 }
 
 export function InstallationCard() {
-  const [groupStatus, setGroupStatus] = useState<Group3Response | null>(null);
+  const [groupStatus, setGroupStatus] = useState<Group2Response | null>(null);
   const [platforms, setPlatforms] = useState<PlatformInfo[]>([]);
   const [checking, setChecking] = useState(false);
   const [installing, setInstalling] = useState<string | null>(null);
@@ -41,8 +41,8 @@ export function InstallationCard() {
     if (!bridge.isAvailable()) return;
     setChecking(true);
     try {
-      // Get group 3 status
-      const raw = bridge.callJson<Group3Response>('getGroup3Status');
+      // Get group 2 (platforms) status
+      const raw = bridge.callJson<Group2Response>('getGroup2Status');
       if (raw) setGroupStatus(raw);
 
       // Get available platforms

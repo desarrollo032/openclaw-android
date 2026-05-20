@@ -1,7 +1,7 @@
 package com.openclaw.android
 
 import com.openclaw.android.installer.group1.BaseInstallScript
-import com.openclaw.android.installer.group2.FrameworkInstallScript
+import com.openclaw.android.installer.group1.FrameworkInstallScript
 import com.openclaw.android.proot.AlpineDownloader
 import com.openclaw.android.proot.InstallScript
 import io.kotest.matchers.shouldBe

@@ -1,4 +1,4 @@
-package com.openclaw.android.installer.group3
+package com.openclaw.android.installer.group2
 
 import com.openclaw.android.OpenClawLogger
 import com.openclaw.android.proot.OpenClawProot
@@ -9,12 +9,7 @@ import com.openclaw.android.proot.OpenClawProot
  * Instala el paquete npm "openclaw" (o "openclaw@beta") dentro del rootfs
  * Alpine usando pnpm, directamente desde https://openclaw.ai (npm registry).
  *
- * La lógica es inline — no depende de plantillas .sh externas porque la
- * instalación es simple: `pnpm install -g openclaw` y el propio paquete
- * de OpenClaw maneja el resto (binarios, wrappers, setup inicial).
- *
- * Se ejecuta DENTRO del proot, asumiendo que Alpine + Node.js + pnpm
- * ya están instalados (Grupos 1 y 2 completados).
+ * Ahora forma parte del Grupo 2 (plataformas opcionales), no del antiguo Grupo 3.
  */
 class OpenClawPlugin(
     private val channel: String = "estable"

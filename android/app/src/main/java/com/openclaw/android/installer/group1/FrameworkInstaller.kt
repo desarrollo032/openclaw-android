@@ -1,18 +1,20 @@
-package com.openclaw.android.installer.group2
+package com.openclaw.android.installer.group1
 
 import com.openclaw.android.OpenClawLogger
 import com.openclaw.android.proot.OpenClawProot
 
 /**
- * FrameworkInstaller — Instalador del Grupo 2: Frameworks y librerías.
+ * FrameworkInstaller — Instalador de Node.js, npm y pnpm via APK nativo de Alpine.
  *
  * Responsabilidades:
- *   - Ejecutar FrameworkInstallScript (nodejs, npm, pnpm, pnpm_env, versions)
+ *   - Ejecutar FrameworkInstallScript (nodejs, npm, pnpm, versions)
  *   - Verificar que Node.js, npm y pnpm respondan correctamente
  *   - Instalar Node.js y npm desde los repositorios Alpine fijados
  *
  * Asume que el Grupo 1 (BaseEnvironmentInstaller) ya ejecutó correctamente
  * y que Alpine + proot están operativos.
+ *
+ * Ahora forma parte del Grupo 1 (entorno completo), no del antiguo Grupo 2.
  */
 class FrameworkInstaller(
     private val proot: OpenClawProot
@@ -25,7 +27,7 @@ class FrameworkInstaller(
     }
 
     /**
-     * Ejecuta el Grupo 2 completo dentro del proot.
+     * Ejecuta la instalación de frameworks dentro del proot.
      * Retorna true si todo salió bien.
      */
     suspend fun install(

@@ -21,10 +21,8 @@ interface OpenClawBridge {
   getInstallPhases(): string
   getGroup1Status(): string
   getGroup2Status(): string
-  getGroup3Status(): string
   getAllGroupsStatus(): string
   startSetup(channel?: string): void
-  startSetupWithChannel(channel: string): void
   reinstallAlpine(channel?: string): void
   reinstallAlpineWithChannel(channel: string): void
   skipPhase(key: string): void

@@ -16,7 +16,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.openclaw.android.OpenClawGatewayService
 import com.openclaw.android.OpenClawPreferences
 import com.openclaw.android.deleteRecursivelySafe
-import com.openclaw.android.installer.group3.PlatformRegistry
+import com.openclaw.android.installer.group2.PlatformRegistry
 import com.openclaw.android.proot.OpenClawProot
 import org.json.JSONArray
 import org.json.JSONObject
