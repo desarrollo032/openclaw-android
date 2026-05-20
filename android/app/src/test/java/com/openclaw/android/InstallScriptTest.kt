@@ -34,13 +34,14 @@ class InstallScriptTest {
     }
 
     @Test
-    fun `installer installs pnpm via npm and uses pnpm to install openclaw`() {
+    fun `installer activates pnpm via corepack and uses pnpm to install openclaw`() {
         val script = InstallScript.generate(template = FULL_TEMPLATE)
 
-        // pnpm is installed through the bundled npm — not apk, corepack, or self-install.
-        script.shouldContain("npm install -g pnpm@latest-11 --no-audit --no-fund")
+        // pnpm is activated through Node.js corepack — not npm install -g, not apk, not self-install.
+        script.shouldContain("corepack enable")
+        script.shouldContain("corepack prepare pnpm@latest --activate")
+        script.shouldNotContain("npm install -g pnpm")
         script.shouldNotContain("apk add --no-progress pnpm")
-        script.shouldNotContain("corepack prepare pnpm")
         script.shouldNotContain("pnpm add -g")
 
         // OpenClaw is installed via pnpm (the channel package).

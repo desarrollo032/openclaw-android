@@ -1,10 +1,11 @@
 package com.openclaw.android.installer.model
 
 /**
- * InstallGroup — Grupos de instalación organizados jerárquicamente.
+ * InstallGroup — Grupos de instalación.
  *
- * Cada grupo representa una etapa independiente del proceso. Los grupos 1 y 2
- * son obligatorios; el grupo 3 es opcional y soporta plugins.
+ * Grupo 1: Entorno completo (Alpine + Node.js + npm + pnpm via APK nativo).
+ *   - Fusionado de los antiguos G1 (base) + G2 (frameworks).
+ * Grupo 2: Plataformas opcionales (OpenClaw, etc.).
  */
 enum class InstallGroup(
     val id: String,
@@ -16,21 +17,13 @@ enum class InstallGroup(
 ) {
     GROUP1(
         id = "base",
-        title = "Entorno base",
-        description = "Proot + Alpine Linux + configuración del sistema",
-        summary = "Alpine Linux ARM64 con dependencias mínimas de runtime",
+        title = "Entorno Alpine + Node.js",
+        description = "Alpine Linux · Node.js 24 · npm · pnpm",
+        summary = "Alpine ARM64 con Node.js, npm y pnpm nativos via APK",
         isOptional = false,
-        phaseKeys = listOf("arch", "apk_repos", "apk_update", "sys_deps")
+        phaseKeys = listOf("arch", "apk_repos", "apk_update", "sys_deps", "nodejs", "npm", "pnpm", "pnpm_env", "versions")
     ),
     GROUP2(
-        id = "frameworks",
-        title = "Frameworks y librerías",
-        description = "Node.js + npm + pnpm",
-        summary = "Node.js v22 manual + npm + pnpm para desarrollo",
-        isOptional = false,
-        phaseKeys = listOf("nodejs", "npm", "pnpm", "pnpm_env", "versions")
-    ),
-    GROUP3(
         id = "platforms",
         title = "Plataformas opcionales",
         description = "OpenClaw y otras herramientas",

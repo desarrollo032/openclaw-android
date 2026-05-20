@@ -1,12 +1,9 @@
 /**
- * Setup — Wizard de instalación en 3 pasos.
+ * Setup — Wizard de instalación simplificado a 2 pasos.
  *
- * Paso 0 → Grupo 1 (Entorno base Alpine) + Grupo 2 (Node.js + npm + pnpm via apk)
- * Paso 1 → Grupo 3 (OpenClaw — opcional)
+ * Paso 0 → Grupo único: Entorno Alpine + Node.js + npm + pnpm (via APK nativo)
+ * Paso 1 → Plataformas opcionales (OpenClaw — opcional)
  * Paso 2 → Listo / Dashboard
- *
- * Rediseño UI: cards colapsables por grupo, barra de progreso global,
- * log viewer integrado, banner de éxito al completar G1+G2.
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -20,13 +17,10 @@ import {
   AlertCircle,
   ChevronRight,
   Terminal as TerminalIcon,
-  Layers,
   FileText,
 } from 'lucide-react';
 import { GroupCard } from '../components/GroupCard';
 import { LogViewer, type LogViewerRef } from '../components/LogViewer';
-import { PlatformSelector } from '../components/PlatformSelector';
-import { usePlatforms } from '../installer/usePlatforms';
 import type {
   PhaseInfo,
   InstallProgressEvent,
@@ -47,7 +41,7 @@ const PHASE_LABELS: Record<string, string> = {
   sys_deps: 'Instalar dependencias base',
   nodejs: 'Instalar Node.js desde Alpine',
   npm: 'Instalar npm desde Alpine',
-  pnpm: 'Instalar pnpm',
+  pnpm: 'Instalar pnpm via corepack',
   pnpm_env: 'Configurar entorno pnpm',
   versions: 'Verificar versiones',
   openclaw: 'Instalar OpenClaw',
@@ -60,14 +54,12 @@ const SKIPPABLE_PHASES = new Set([
   'versions', 'openclaw', 'onboard', 'verify',
 ]);
 
-/* ── Grupos de fases ── */
-const G1_PHASES = ['arch', 'apk_repos', 'apk_update', 'sys_deps'];
-const G2_PHASES = ['nodejs', 'npm', 'pnpm', 'pnpm_env', 'versions'];
+/* ── Fases del grupo único de entorno (G1 + G2 fusionados) ── */
+const ENV_PHASES = ['arch', 'apk_repos', 'apk_update', 'sys_deps', 'nodejs', 'npm', 'pnpm', 'pnpm_env', 'versions'];
 
 /* ── Steps del wizard ── */
 const STEPS = [
   { key: 'install', label: 'Instalación', icon: Shield },
-  { key: 'platform', label: 'OpenClaw', icon: Layers },
   { key: 'done', label: 'Listo', icon: Check },
 ];
 
@@ -94,14 +86,6 @@ function computeGroupState(phases: PhaseInfo[]): {
 }
 
 export function Setup({ onComplete }: Props) {
-  const {
-    platforms,
-    installing: platformInstalling,
-    error: platformError,
-    install: installPlatform,
-    skipAll,
-  } = usePlatforms();
-
   // ── Initial state ──
   const [setupStatus, setSetupStatus] = useState<SetupStatus | null>(() => {
     if (!bridge.isAvailable()) return null;
@@ -122,8 +106,7 @@ export function Setup({ onComplete }: Props) {
   const [stepIdx, setStepIdx] = useState(() => {
     if (!bridge.isAvailable()) return 0;
     const s = bridge.callJson<SetupStatus>('getSetupStatus');
-    if (s?.frameworksReady || (s?.bootstrapInstalled && s?.alpineReady)) {
-      if (s?.openclawInstalled) return 2;
+    if (s?.envReady || s?.bootstrapInstalled) {
       return 1;
     }
     return 0;
@@ -145,8 +128,7 @@ export function Setup({ onComplete }: Props) {
 
   const loading = bridge.isAvailable() && setupStatus === null && stepIdx === 0;
   const isAlreadyInstalled =
-    setupStatus?.frameworksReady === true ||
-    (setupStatus?.bootstrapInstalled === true && setupStatus?.alpineReady === true);
+    setupStatus?.envReady === true || setupStatus?.bootstrapInstalled === true;
   const current = STEPS[stepIdx];
 
   const nextAnim = () => setAnimKey(k => k + 1);
@@ -179,7 +161,7 @@ export function Setup({ onComplete }: Props) {
     const id = setInterval(() => {
       const s = refreshStatus();
       refreshCompletedPhases();
-      if (s?.frameworksReady || (s?.bootstrapInstalled && s?.alpineReady)) {
+      if (s?.envReady || s?.bootstrapInstalled) {
         setInstalling(false);
         setStepIdx(1);
         nextAnim();
@@ -267,7 +249,7 @@ export function Setup({ onComplete }: Props) {
       setActivePhase(null);
       setError('');
       setErrorPhase(null);
-      setStepIdx(2);
+      setStepIdx(1);
       nextAnim();
       setTimeout(() => onComplete(), 1200);
     };
@@ -317,7 +299,7 @@ export function Setup({ onComplete }: Props) {
       setInstalling(false);
       setError('');
       setErrorPhase(null);
-      setStepIdx(2);
+      setStepIdx(1);
       nextAnim();
       setTimeout(() => onComplete(), 1000);
       return;
@@ -332,34 +314,18 @@ export function Setup({ onComplete }: Props) {
     bridge.call('bypassInstall');
   }, [confirmedBypass, onComplete]);
 
-  const handlePlatformSkip = useCallback(() => {
-    skipAll();
-    setStepIdx(2);
-    nextAnim();
-    setTimeout(() => onComplete(), 1200);
-  }, [skipAll, onComplete]);
-
-  const handlePlatformContinue = useCallback(() => {
-    setStepIdx(2);
-    nextAnim();
-    setTimeout(() => onComplete(), 1200);
-  }, [onComplete]);
-
   // ── Phase helpers ──
   const getPhases = (keys: string[]): PhaseInfo[] =>
     keys.map(key => phaseStatus[key] ?? { key, state: 'pending' as const, message: '', completed: false });
 
-  const g1Phases = getPhases(G1_PHASES);
-  const g2Phases = getPhases(G2_PHASES);
-  const g1State = computeGroupState(g1Phases);
-  const g2State = computeGroupState(g2Phases);
+  const envPhases = getPhases(ENV_PHASES);
+  const envState = computeGroupState(envPhases);
 
-  // Global progress: G1 + G2 combined
-  const totalPhases = G1_PHASES.length + G2_PHASES.length;
-  const donePhases = g1State.done + g2State.done;
+  const totalPhases = ENV_PHASES.length;
+  const donePhases = envState.done;
   const globalPercent = Math.round((donePhases / totalPhases) * 100);
   const hasPartialProgress = donePhases > 0;
-  const hasError = g1State.isComplete === 'ERROR' || g2State.isComplete === 'ERROR';
+  const hasError = envState.isComplete === 'ERROR';
 
   // ── Loading ──
   if (loading && !setupStatus) {
@@ -412,15 +378,14 @@ export function Setup({ onComplete }: Props) {
             <div>
               <h2 className="text-sm font-bold text-text-primary">{current.label}</h2>
               <p className="text-[11px] text-text-muted mt-0.5">
-                {stepIdx === 0 && (installing ? 'Instalando entorno base y frameworks…' : 'Alpine Linux · Node 24 · pnpm')}
-                {stepIdx === 1 && 'Plataforma opcional'}
-                {stepIdx === 2 && '¡Todo listo!'}
+                {stepIdx === 0 && (installing ? 'Instalando entorno Alpine + Node.js…' : 'Alpine Linux · Node 24 · npm · pnpm')}
+                {stepIdx === 1 && '¡Entorno listo!'}
               </p>
             </div>
           </div>
 
           {/* ══════════════════════════════════════════ */}
-          {/* STEP 0 — Installation (Groups 1 & 2)      */}
+          {/* STEP 0 — Installation (Grupo único)       */}
           {/* ══════════════════════════════════════════ */}
           {stepIdx === 0 && (
             <div className="space-y-3">
@@ -485,40 +450,23 @@ export function Setup({ onComplete }: Props) {
                 </div>
               )}
 
-              {/* ── Group 1: Entorno base ── */}
+              {/* ── Grupo único: Entorno Alpine + Node.js ── */}
               <GroupCard
                 groupId="base"
-                title="Entorno base"
-                description="Proot · Alpine Linux 3.23.4 · sistema"
+                title="Entorno Alpine + Node.js"
+                description="Alpine Linux · Node 24 · npm · pnpm via APK nativo"
                 isOptional={false}
-                isComplete={g1State.isComplete}
-                percent={g1State.percent}
-                done={g1State.done}
-                total={g1State.total}
-                phases={g1Phases}
+                isComplete={envState.isComplete}
+                percent={envState.percent}
+                done={envState.done}
+                total={envState.total}
+                phases={envPhases}
                 phaseLabels={PHASE_LABELS}
-                phaseSkippable={{ sys_deps: true }}
-                installing={installing}
-                onSkip={handleSkipPhase}
-              />
-
-              {/* ── Group 2: Frameworks ── */}
-              <GroupCard
-                groupId="frameworks"
-                title="Node.js + npm + pnpm"
-                description="Paquetes nativos Alpine · Node 24 · pnpm@latest-11"
-                isOptional={false}
-                isComplete={g2State.isComplete}
-                percent={g2State.percent}
-                done={g2State.done}
-                total={g2State.total}
-                phases={g2Phases}
-                phaseLabels={PHASE_LABELS}
-                phaseSkippable={{ nodejs: true, npm: true, pnpm: true, pnpm_env: true, versions: true }}
+                phaseSkippable={{ sys_deps: true, nodejs: true, npm: true, pnpm: true, pnpm_env: true, versions: true }}
                 installing={installing}
                 onSkip={handleSkipPhase}
               >
-                {/* Log viewer integrado solo en G2 cuando está activo */}
+                {/* Log viewer */}
                 {(installing || hasLogs) && (
                   <div className="space-y-1.5">
                     <button
@@ -539,11 +487,11 @@ export function Setup({ onComplete }: Props) {
                 )}
               </GroupCard>
 
-              {/* ── Success banner when G1+G2 done ── */}
+              {/* ── Success banner ── */}
               {isAlreadyInstalled && !installing && (
                 <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-green-soft border border-green/20 text-[11px] text-green animate-fade-in">
                   <Check size={14} className="shrink-0" />
-                  <span className="font-medium">Entorno listo — Node.js y npm disponibles</span>
+                  <span className="font-medium">Entorno listo — Alpine, Node.js y npm disponibles</span>
                 </div>
               )}
 
@@ -603,10 +551,16 @@ export function Setup({ onComplete }: Props) {
               {/* ── Already installed: continue button ── */}
               {isAlreadyInstalled && (
                 <button
-                  onClick={() => { setStepIdx(1); nextAnim(); }}
+                  onClick={() => {
+                    setStepIdx(1);
+                    // Notificar que el setup completó
+                    nextAnim();
+                    // Ir al dashboard directamente
+                    onComplete();
+                  }}
                   className="w-full btn btn-primary text-xs py-2.5"
                 >
-                  Continuar
+                  Ir al Dashboard
                   <ChevronRight size={13} />
                 </button>
               )}
@@ -614,29 +568,16 @@ export function Setup({ onComplete }: Props) {
           )}
 
           {/* ══════════════════════════════════════════ */}
-          {/* STEP 1 — Platform Selection (Group 3)     */}
+          {/* STEP 1 — Done                             */}
           {/* ══════════════════════════════════════════ */}
           {stepIdx === 1 && (
-            <PlatformSelector
-              platforms={platforms}
-              installing={platformInstalling}
-              error={platformError}
-              onInstall={installPlatform}
-              onSkip={handlePlatformSkip}
-              onContinue={handlePlatformContinue}
-            />
-          )}
-
-          {/* ══════════════════════════════════════════ */}
-          {/* STEP 2 — Done                             */}
-          {/* ══════════════════════════════════════════ */}
-          {stepIdx === 2 && (
             <div className="text-center py-6 animate-scale-in">
               <div className="w-16 h-16 rounded-2xl bg-green-soft flex items-center justify-center mx-auto mb-4">
                 <Check size={32} className="text-green" />
               </div>
-              <p className="text-sm font-semibold text-text-primary">¡Instalación completa!</p>
-              <p className="text-[12px] text-text-muted mt-1">OpenClaw está listo para usar</p>
+              <p className="text-sm font-semibold text-text-primary">¡Entorno listo!</p>
+              <p className="text-[12px] text-text-muted mt-1">Alpine + Node.js + npm + pnpm instalados</p>
+              <p className="text-[11px] text-text-muted mt-1">OpenClaw se instala desde el panel de control</p>
               <div className="flex items-center justify-center gap-2 mt-4">
                 <TerminalIcon size={12} className="text-text-muted" />
                 <span className="text-[10px] text-text-muted">Redirigiendo al Dashboard...</span>

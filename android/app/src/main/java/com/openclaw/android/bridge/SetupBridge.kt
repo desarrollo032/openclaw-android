@@ -9,7 +9,6 @@ import com.openclaw.android.OpenClawConstants
 import com.openclaw.android.OpenClawInstaller
 import com.openclaw.android.OpenClawLogger
 import com.openclaw.android.installer.InstallationOrchestrator
-import com.openclaw.android.installer.ProcessSupervisor
 import com.openclaw.android.installer.model.InstallGroup
 import com.openclaw.android.installer.model.PhaseState
 import com.openclaw.android.proot.InstallPhaseTracker
@@ -23,12 +22,9 @@ import org.json.JSONObject
 /**
  * SetupBridge — Métodos de instalación y setup expuestos al WebView.
  *
- * Responsabilidades:
- *   - Estado de la instalación (getSetupStatus, getInstallPhases)
- *   - Estado por grupos (getGroup1Status, getGroup2Status, getGroup3Status)
- *   - Iniciar y reiniciar la instalación (startSetup, reinstallAlpine)
- *   - Saltar fases fallidas (skipPhase)
- *   - Estado de assets (getAssetStatus)
+ * Ahora simplificado a 2 grupos:
+ *   Grupo 1: Entorno completo (Alpine + Node.js + npm + pnpm vía APK nativo)
+ *   Grupo 2: Plataformas opcionales (OpenClaw, etc.)
  */
 class SetupBridge(
     private val activity: AppCompatActivity,
@@ -48,27 +44,24 @@ class SetupBridge(
         val phases = getCompletedPhaseKeys()
         val installBypassed = OpenClawInstaller.isInstallBypassed(activity)
 
-        // Detectar Node.js y npm dentro del rootfs por fases
+        // Detectar herramientas dentro del rootfs
         val nodeInstalled = phases.contains("nodejs")
         val npmInstalled = phases.contains("npm")
         val pnpmInstalled = phases.contains("pnpm")
-        val versionsOk = phases.contains("versions")
 
-        // Grupo 1 listo: Alpine + dependencias base (apk_update + sys_deps)
-        val group1Ready = alpineInstalled && phases.contains("apk_update") && phases.contains("sys_deps")
-        // Grupo 2 listo: Node + npm + pnpm + versions (todo G2 done o skipped via marker)
-        val group2Ready = nodeInstalled && npmInstalled && pnpmInstalled && versionsOk
+        // Grupo 1 completo: Alpine + Node.js + npm + pnpm (todo de APK nativos)
+        val envReady = alpineInstalled &&
+            phases.contains("apk_update") &&
+            phases.contains("sys_deps") &&
+            nodeInstalled && npmInstalled && pnpmInstalled
 
-        // bootstrapInstalled refleja G1+G2 (lo que el wizard "base" debe garantizar).
-        // El Grupo 3 (plataformas) es opcional y NO bloquea esta bandera.
-        val bootstrapInstalled = (group1Ready && group2Ready) || installBypassed
+        val bootstrapInstalled = envReady || installBypassed
 
         return JSONObject().apply {
-            // Legacy fields (keep backward compatibility)
             put("bootstrapInstalled", bootstrapInstalled)
             put("platformInstalled", if (openclawInstalled) "openclaw" else "")
             put("onboardComplete", onboardComplete)
-            put("alpineReady", group1Ready && group2Ready)
+            put("envReady", envReady)
             put("alpineAvailable", prootPresent)
             put("alpineSizeBytes", 10 * 1024 * 1024L)
             put("alpineSource", if (prootPresent) "proot" else "missing")
@@ -77,33 +70,30 @@ class SetupBridge(
             put("requiredSpaceMB", 200)
             put("hasEnoughSpace", freeSpace >= 200 * 1024 * 1024L)
 
-            // New granular fields for InstallationCard
+            // Campos granulares
             put("alpineRootfsInstalled", alpineInstalled)
             put("nodeInstalled", nodeInstalled)
             put("npmInstalled", npmInstalled)
             put("openclawInstalled", openclawInstalled)
-            // Banderas explícitas del nuevo flujo modular
-            put("group1Ready", group1Ready)
-            put("group2Ready", group2Ready)
-            put("frameworksReady", group1Ready && group2Ready)
             put("installBypassed", installBypassed)
+
+            // Backward compat: mapear envReady a los campos antiguos
+            put("alpineReady", envReady)
+            put("group1Ready", envReady)
+            put("group2Ready", envReady)
+            put("frameworksReady", envReady)
         }.toString()
     }
 
     /**
      * Obtiene las claves de fases completadas desde el phase tracker.
-     * InstallPhaseTracker.getCompletedPhases() ya incluye detección
-     * por markers y por presencia de binarios.
      */
     private fun getCompletedPhaseKeys(): Set<String> {
         return OpenClawProot(activity).getCompletedPhases()
     }
 
-    // ── Nuevos métodos por grupo ───────────────────────────────────────────
-
     /**
-     * Estado del Grupo 1: Entorno base.
-     * Retorna el progreso de cada fase del grupo.
+     * Estado del Grupo 1: Entorno completo (Alpine + Node.js + npm + pnpm).
      */
     @JavascriptInterface
     fun getGroup1Status(): String {
@@ -113,8 +103,8 @@ class SetupBridge(
 
         return JSONObject().apply {
             put("groupId", "base")
-            put("title", "Entorno base")
-            put("description", "Proot + Alpine Linux + configuración del sistema")
+            put("title", "Entorno Alpine + Node.js")
+            put("description", "Alpine Linux · Node.js 24 · npm · pnpm vía APK")
             put("isOptional", false)
             put("isComplete", progress.overallState.name)
             put("percent", progress.percent)
@@ -139,48 +129,12 @@ class SetupBridge(
     }
 
     /**
-     * Estado del Grupo 2: Frameworks y librerías.
+     * Estado del Grupo 2: Plataformas opcionales.
      */
     @JavascriptInterface
     fun getGroup2Status(): String {
         val orch = InstallationOrchestrator(activity)
         val progress = orch.getGroupProgress(InstallGroup.GROUP2)
-        val completed = getCompletedPhaseKeys()
-
-        return JSONObject().apply {
-            put("groupId", "frameworks")
-            put("title", "Frameworks y librerías")
-            put("description", "Node.js + npm + pnpm")
-            put("isOptional", false)
-            put("isComplete", progress.overallState.name)
-            put("percent", progress.percent)
-            put("done", progress.doneCount)
-            put("total", progress.totalCount)
-            put("phases", JSONArray().apply {
-                for (key in InstallGroup.GROUP2.phaseKeys) {
-                    val state = progress.phases[key] ?: PhaseState.Pending
-                    put(JSONObject().apply {
-                        put("key", key)
-                        put("state", state.label)
-                        put("message", (state as? PhaseState.Done)?.message
-                            ?: (state as? PhaseState.Error)?.message
-                            ?: (state as? PhaseState.Running)?.message
-                            ?: (state as? PhaseState.Skipped)?.message
-                            ?: "")
-                        put("completed", key in completed)
-                    })
-                }
-            })
-        }.toString()
-    }
-
-    /**
-     * Estado del Grupo 3: Plataformas opcionales.
-     */
-    @JavascriptInterface
-    fun getGroup3Status(): String {
-        val orch = InstallationOrchestrator(activity)
-        val progress = orch.getGroupProgress(InstallGroup.GROUP3)
         val completed = getCompletedPhaseKeys()
 
         return JSONObject().apply {
@@ -193,7 +147,7 @@ class SetupBridge(
             put("done", progress.doneCount)
             put("total", progress.totalCount)
             put("phases", JSONArray().apply {
-                for (key in InstallGroup.GROUP3.phaseKeys) {
+                for (key in InstallGroup.GROUP2.phaseKeys) {
                     val state = progress.phases[key] ?: PhaseState.Pending
                     put(JSONObject().apply {
                         put("key", key)
@@ -232,9 +186,7 @@ class SetupBridge(
     }
 
     /**
-     * Instalar plataforma específica (Grupo 3).
-     * Usado desde el dashboard cuando el usuario quiere instalar
-     * plataformas adicionales.
+     * Instalar plataforma específica (Grupo 2).
      */
     @JavascriptInterface
     fun installPlatform(id: String) {
@@ -253,7 +205,6 @@ class SetupBridge(
     @JavascriptInterface
     fun startSetup(channel: String) {
         logBridgeCall("startSetup", channel)
-        // El usuario pidió instalar: revertir bypass si estaba activo.
         runCatching { OpenClawInstaller.setInstallBypassed(activity, false) }
         App.applicationScope.launch(Dispatchers.IO) {
             OpenClawInstaller.runSetup(
@@ -337,11 +288,6 @@ class SetupBridge(
         }
     }
 
-    /**
-     * Saltar la instalación completa. Marca todas las fases como skipped y
-     * permite al usuario continuar al dashboard para instalar manualmente
-     * desde la card de instalación o desde el terminal.
-     */
     @JavascriptInterface
     fun bypassInstall() {
         logBridgeCall("bypassInstall", null)
@@ -352,7 +298,6 @@ class SetupBridge(
             proot.markPhaseSkipped(key)
             emitInstallProgress("PHASE:$key:skip:Saltado por el usuario")
         }
-        // Persistir: en reinicio, App no debe forzar /setup otra vez.
         runCatching { OpenClawInstaller.setInstallBypassed(activity, true) }
         runCatching { OpenClawInstaller.markOnboardComplete(activity) }
         notifyReact("onInstallBypassed", JSONObject().apply {
@@ -375,7 +320,7 @@ class SetupBridge(
 
     @JavascriptInterface
     fun pickFile(@Suppress("UNUSED_PARAMETER") callbackId: String) {
-        // Migración a proot: no aplica
+        // No aplica con proot
     }
 
     @JavascriptInterface
@@ -393,18 +338,11 @@ class SetupBridge(
     private var lastProgressEmit = 0L
     private var progressSkipCount = 0
 
-    /**
-     * Convierte una línea cruda de progreso en un evento estructurado.
-     * Aplica throttling: máximo 1 evento cada 50ms para no saturar el WebView.
-     * Las líneas intermedias se descartan silenciosamente (se acumula contador).
-     * Los eventos PHASE con start/ok/error/skip SIEMPRE se emiten (force = true).
-     */
     fun emitInstallProgress(rawLine: String) {
-        val phaseRegex = Regex("^PHASE:([^:]+):([a-z]+)(?::(.*))?$")
+        val phaseRegex = Regex("^PHASE:([^:]+):([a-z]+)(?::(.*))?\$")
         val match = phaseRegex.find(rawLine)
         val now = System.currentTimeMillis()
 
-        // Determinar si este evento debe emitirse forzosamente
         val isPhaseEvent = match != null
         val phaseStatus = match?.groupValues?.getOrNull(2) ?: ""
         val force = isPhaseEvent && (phaseStatus in setOf("start", "ok", "error", "skip"))
@@ -423,10 +361,8 @@ class SetupBridge(
             json.put("logLine", rawLine)
         }
 
-        // Throttle: emitir si es forzoso o pasaron 50ms desde el último
         if (force || now - lastProgressEmit >= 50) {
             if (progressSkipCount > 0) {
-                // Enviar línea de resumen antes del evento actual
                 val summaryJson = JSONObject().apply {
                     put("phase", "")
                     put("phaseStatus", "throttle")

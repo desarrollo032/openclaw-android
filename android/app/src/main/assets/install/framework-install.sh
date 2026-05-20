@@ -35,14 +35,15 @@ else
     fi
 fi
 
-# ── PHASE: pnpm ─────────────────────────────────────────────────────
+# ── PHASE: pnpm (via corepack) ──────────────────────────────────────
 if phase_done pnpm; then
     phase_skip pnpm "pnpm ya instalado"
 else
-    phase_start pnpm "Instalando pnpm@latest-11"
-    npm install -g pnpm@latest-11 --no-audit --no-fund
+    phase_start pnpm "Activando pnpm via corepack"
+    corepack enable
+    corepack prepare pnpm@latest --activate
     pnpm --version >/dev/null 2>&1 || { phase_err pnpm "pnpm no responde"; exit 1; }
-    phase_ok pnpm "pnpm $(pnpm --version) instalado"
+    phase_ok pnpm "pnpm $(pnpm --version) instalado via corepack"
 fi
 
 echo "GROUP2_DONE"

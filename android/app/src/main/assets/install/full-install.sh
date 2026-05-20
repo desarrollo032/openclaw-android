@@ -164,20 +164,6 @@ NPMEOF
     . /etc/profile.d/openclaw-node.sh
 }
 
-write_openclaw_wrapper() {
-    if [ -f /usr/local/lib/node_modules/openclaw/openclaw.mjs ]; then
-        rm -f /usr/local/bin/openclaw
-        cat > /usr/local/bin/openclaw << 'OCWRAP'
-#!/bin/sh
-export PWD="${PWD:-$MARKER_DIR}"
-export OPENCLAW_HOME="${OPENCLAW_HOME:-/data/home/.openclaw}"
-export TMPDIR="${TMPDIR:-/root/tmp}"
-exec node /usr/local/lib/node_modules/openclaw/openclaw.mjs "$@"
-OCWRAP
-        chmod +x /usr/local/bin/openclaw
-    fi
-}
-
 # Phase 1: architecture.
 if phase_done arch; then
     phase_skip arch "Arquitectura ya verificada"
@@ -243,7 +229,7 @@ else
         [ -s "$ca_file" ] && phase_step sys_deps "ca-certificates.crt reconstruido ($(wc -c < "$ca_file") bytes)"
     fi
     configure_repos https dl-cdn.alpinelinux.org
-    safe_apk_update || { configure_repos http dl-cdn.alpinelinux.org; safe_apk_update || exit 1; }
+    safe_apk_update
     phase_ok sys_deps "Dependencias de runtime instaladas"
 fi
 
@@ -267,45 +253,23 @@ else
     fi
 fi
 
-# Phase 7: Install pnpm.
+# Phase 7: Install pnpm via corepack.
 if phase_done pnpm; then
     phase_skip pnpm "pnpm ya instalado ($(pnpm --version 2>/dev/null))"
 else
-    phase_start pnpm "Instalando pnpm"
-    cd "$MARKER_DIR"
-    run_log npm install -g pnpm@latest-11 --no-audit --no-fund
+    phase_start pnpm "Activando pnpm via corepack"
+    corepack enable
+    corepack prepare pnpm@latest --activate
     if pnpm --version >/dev/null 2>&1; then
         pnpm_ver="$(pnpm --version 2>/dev/null)"
-        phase_ok pnpm "pnpm $pnpm_ver instalado"
+        phase_ok pnpm "pnpm $pnpm_ver instalado via corepack"
     else
-        phase_err pnpm "No se pudo instalar pnpm"
+        phase_err pnpm "No se pudo activar pnpm via corepack"
         exit 1
     fi
 fi
 
-# Phase 8: Configure pnpm environment
-if phase_done pnpm_env; then
-    phase_skip pnpm_env "Entorno pnpm ya configurado"
-else
-    phase_start pnpm_env "Configurando entorno pnpm"
-    export PNPM_HOME="/usr/local/share/pnpm"
-    mkdir -p "$PNPM_HOME"
-    export PATH="$PNPM_HOME:$PATH"
-    cat > /etc/profile.d/openclaw-pnpm.sh << 'PNPMEOF'
-export PNPM_HOME="/usr/local/share/pnpm"
-export PATH="${PNPM_HOME}:${PATH}"
-PNPMEOF
-    touch /root/.profile /root/.bashrc
-    if ! grep -q "openclaw-pnpm.sh" /root/.profile 2>/dev/null; then
-        echo ". /etc/profile.d/openclaw-pnpm.sh" >> /root/.profile
-    fi
-    if ! grep -q "openclaw-pnpm.sh" /root/.bashrc 2>/dev/null; then
-        echo ". /etc/profile.d/openclaw-pnpm.sh" >> /root/.bashrc
-    fi
-    phase_ok pnpm_env "Entorno pnpm configurado"
-fi
-
-# Phase 9: versions.
+# Phase 8: versions.
 phase_start versions "Verificando versiones instaladas"
 node_v="$(node --version 2>/dev/null || echo "?")"
 npm_v="$(npm --version 2>/dev/null || echo "?")"
@@ -314,9 +278,8 @@ phase_step versions "node $node_v / npm $npm_v / pnpm $pnpm_v"
 [ "$node_v" != "?" ] && [ "$npm_v" != "?" ] && [ "$pnpm_v" != "?" ] || { phase_err versions "Versiones invalidas"; exit 1; }
 phase_ok versions "Versiones: node $node_v / npm $npm_v / pnpm $pnpm_v"
 
-# Phase 10: OpenClaw install with pnpm.
+# Phase 9: OpenClaw install with pnpm.
 if [ -f /usr/local/lib/node_modules/openclaw/openclaw.mjs ]; then
-    write_openclaw_wrapper
     phase_skip openclaw "OpenClaw ya instalado"
 else
     phase_start openclaw "Instalando OpenClaw ($channelLabel) con pnpm"
@@ -325,7 +288,7 @@ else
     run_log pnpm install -g "$ocPackage" --config.fund=false --config.audit=false
     code=$?
     if [ $code -ne 0 ]; then
-        phase_step openclaw "pnpm fallo; limpiando store y reintentando"
+        phase_step openclaw "pnpm fallo; reintentando"
         pnpm store prune >/dev/null 2>&1 || true
         run_log pnpm install -g "$ocPackage" --config.fund=false --config.audit=false --prefer-offline
         code=$?
@@ -334,12 +297,11 @@ else
         phase_err openclaw "No se pudo instalar OpenClaw con pnpm"
         exit 1
     fi
-    write_openclaw_wrapper
-    /usr/local/bin/openclaw --version >/dev/null 2>&1 || { phase_err openclaw "openclaw --version fallo tras pnpm"; exit 1; }
+    openclaw --version >/dev/null 2>&1 || { phase_err openclaw "openclaw --version fallo tras pnpm"; exit 1; }
     phase_ok openclaw "OpenClaw $channelLabel instalado con pnpm"
 fi
 
-# Phase 11: onboard.
+# Phase 10: onboard.
 if phase_done onboard; then
     phase_skip onboard "openclaw onboard ya preparado"
 else
@@ -348,14 +310,14 @@ else
     phase_ok onboard "Onboard listo para terminal"
 fi
 
-# Phase 12: final verification and cleanup.
+# Phase 11: final verification.
 phase_start verify "Verificacion final"
 npm cache clean --force >/dev/null 2>&1 || true
 rm -rf /root/tmp/node-v*.tar.xz /root/tmp/SHASUMS256-* /root/tmp/npm-cache /tmp/npm-* /var/cache/apk/* /etc/apk/cache/* 2>/dev/null || true
 mkdir -p /root/tmp /root/.openclaw/tmp
 chmod 1777 /root/tmp /tmp /var/tmp 2>/dev/null || true
 apk cache clean >/dev/null 2>&1 || true
-if ! /usr/local/bin/openclaw --version 2>&1; then
+if ! openclaw --version 2>&1; then
     phase_err verify "openclaw --version fallo"
     exit 1
 fi

@@ -57,26 +57,33 @@ export interface PlatformInfo {
 export interface SetupStatus {
   bootstrapInstalled?: boolean;
   platformInstalled?: string;
-  alpineReady?: boolean;
-  alpineAvailable?: boolean;
-  alpineSizeBytes?: number;
-  alpineSource?: string;
-  canDownloadRemotely?: boolean;
   onboardComplete?: boolean;
   freeSpaceMB?: number;
   requiredSpaceMB?: number;
   hasEnoughSpace?: boolean;
-  /** @deprecated Use granular fields */
   alpineRootfsInstalled?: boolean;
   nodeInstalled?: boolean;
   npmInstalled?: boolean;
   openclawInstalled?: boolean;
-  /** Grupo 1 (Alpine + dependencias base) completo. */
-  group1Ready?: boolean;
-  /** Grupo 2 (Node + npm + pnpm) completo. */
-  group2Ready?: boolean;
-  /** G1+G2 completos. Alias semántico. */
-  frameworksReady?: boolean;
+  /** Grupo único de entorno (Alpine + Node.js + npm + pnpm) completo. */
+  envReady?: boolean;
   /** El usuario eligió saltar la instalación; persiste entre sesiones. */
   installBypassed?: boolean;
+  // ── Backward compat ──
+  /** @deprecated Usar envReady */
+  alpineReady?: boolean;
+  /** @deprecated Usar envReady */
+  group1Ready?: boolean;
+  /** @deprecated Usar envReady */
+  group2Ready?: boolean;
+  /** @deprecated Usar envReady */
+  frameworksReady?: boolean;
+  /** @deprecated Usar envReady */
+  alpineAvailable?: boolean;
+  /** @deprecated Usar envReady */
+  alpineSizeBytes?: number;
+  /** @deprecated Usar envReady */
+  alpineSource?: string;
+  /** @deprecated Usar envReady */
+  canDownloadRemotely?: boolean;
 }

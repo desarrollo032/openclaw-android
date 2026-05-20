@@ -11,10 +11,9 @@ import java.io.File
  * `rootfs/root/.openclaw-install/<key>.done`. Este tracker lee y escribe
  * esos markers para soportar instalación resumible.
  *
- * Soporta tres grupos de fases:
- *   Grupo 1: arch, apk_repos, apk_update, sys_deps
- *   Grupo 2: nodejs, npm, pnpm, pnpm_env, versions
- *   Grupo 3: openclaw, verify
+ * Grupos de fases:
+ *   Grupo 1: arch, apk_repos, apk_update, sys_deps, nodejs, npm, pnpm, pnpm_env, versions
+ *   Grupo 2: openclaw, verify
  */
 class InstallPhaseTracker(private val rootfs: File) {
 

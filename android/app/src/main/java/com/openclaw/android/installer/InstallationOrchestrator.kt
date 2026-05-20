@@ -18,11 +18,11 @@ import kotlinx.coroutines.withContext
 /**
  * InstallationOrchestrator — Orquestador central de la instalación.
  *
- * Coordina los 3 grupos de instalación secuencialmente:
+ * Coordina 2 grupos:
  *
- *   Grupo 1 → BaseEnvironmentInstaller (Proot + Alpine + dependencias)
- *   Grupo 2 → FrameworkInstaller      (Node.js + npm + pnpm)
- *   Grupo 3 → PlatformPlugin[]         (OpenClaw y otras plataformas)
+ *   Grupo 1 → Entorno completo: Alpine + Node.js + npm + pnpm vía APK nativo
+ *             (BaseEnvironmentInstaller + FrameworkInstaller fusionados)
+ *   Grupo 2 → PlatformPlugin[] (OpenClaw y otras plataformas — opcional)
  *
  * Expone estado agregado por grupo para la UI via [getGroupProgress].
  */
@@ -36,20 +36,17 @@ class InstallationOrchestrator(
 
     private var group1Progress = GroupProgress.initial(InstallGroup.GROUP1)
     private var group2Progress = GroupProgress.initial(InstallGroup.GROUP2)
-    private var group3Progress = GroupProgress.initial(InstallGroup.GROUP3)
 
     // ── Status queries ─────────────────────────────────────────────────────
 
     fun getGroupProgress(group: InstallGroup): GroupProgress = when (group) {
         InstallGroup.GROUP1 -> group1Progress
         InstallGroup.GROUP2 -> group2Progress
-        InstallGroup.GROUP3 -> group3Progress
     }
 
     fun getAllProgress(): Map<InstallGroup, GroupProgress> = mapOf(
         InstallGroup.GROUP1 to group1Progress,
-        InstallGroup.GROUP2 to group2Progress,
-        InstallGroup.GROUP3 to group3Progress
+        InstallGroup.GROUP2 to group2Progress
     )
 
     /** ¿El grupo está completo (todas las fases done/skipped)? */
@@ -60,7 +57,6 @@ class InstallationOrchestrator(
     fun canProceedTo(group: InstallGroup): Boolean = when (group) {
         InstallGroup.GROUP1 -> true
         InstallGroup.GROUP2 -> isGroupComplete(InstallGroup.GROUP1)
-        InstallGroup.GROUP3 -> isGroupComplete(InstallGroup.GROUP2)
     }
 
     /** Salta todo un grupo (marca todas sus fases como skipped). */
@@ -75,7 +71,6 @@ class InstallationOrchestrator(
         when (group) {
             InstallGroup.GROUP1 -> group1Progress = group1Progress.withPhases(skippedPhases)
             InstallGroup.GROUP2 -> group2Progress = group2Progress.withPhases(skippedPhases)
-            InstallGroup.GROUP3 -> group3Progress = group3Progress.withPhases(skippedPhases)
         }
     }
 
@@ -101,13 +96,14 @@ class InstallationOrchestrator(
 
         group1Progress = updateProgress(InstallGroup.GROUP1, group1Progress)
         group2Progress = updateProgress(InstallGroup.GROUP2, group2Progress)
-        group3Progress = updateProgress(InstallGroup.GROUP3, group3Progress)
     }
 
     // ── Installation runners ───────────────────────────────────────────────
 
     /**
-     * Ejecuta el Grupo 1: Entorno base (Proot + Alpine + dependencias).
+     * Ejecuta el Grupo 1: Entorno completo (Alpine + Node.js + npm + pnpm).
+     * Combina la instalación base (BaseEnvironmentInstaller) con frameworks
+     * (FrameworkInstaller) ya que todo viene de APK nativos de Alpine.
      */
     suspend fun runGroup1(
         isNetworkAvailable: Boolean,
@@ -120,7 +116,7 @@ class InstallationOrchestrator(
             group1Progress = group1Progress.withPhase(phaseKey, state)
         }
 
-        // Verificar prerrequisitos
+        // 1. Prerrequisitos (Alpine + base)
         val prerequisitesOk = group1Installer.verifyPrerequisites(
             isNetworkAvailable = isNetworkAvailable,
             freeSpace = freeSpace,
@@ -131,32 +127,47 @@ class InstallationOrchestrator(
         )
         if (!prerequisitesOk) return@withContext false
 
-        // Instalar
-        val ok = group1Installer.install(
+        // 2. Instalar entorno base (Alpine + dependencias)
+        val baseOk = group1Installer.install(
             onProgress = { line ->
                 onProgress(line)
                 updateProgressFromLine(line, InstallGroup.GROUP1, phaseUpdater)
             },
             onError = { err ->
                 onError(err)
-                // Marcar fase actual como error
                 group1Progress.phases.entries.lastOrNull { (_, s) -> s.isRunning }
                     ?.let { (key, _) -> phaseUpdater(key, PhaseState.Error(err, recoverable = true)) }
                 false
             }
         )
+        if (!baseOk) return@withContext false
 
-        if (ok) {
-            refreshFromTracker()
-            onProgress("PHASE:group1:ok:Entorno base completado")
-        }
-        ok
+        // 3. Instalar frameworks (Node.js + npm + pnpm via APK nativo)
+        val fwOk = group2Installer.install(
+            onProgress = { line ->
+                onProgress(line)
+                updateProgressFromLine(line, InstallGroup.GROUP1, phaseUpdater)
+            },
+            onError = { err ->
+                onError(err)
+                group1Progress.phases.entries.lastOrNull { (_, s) -> s.isRunning }
+                    ?.let { (key, _) -> phaseUpdater(key, PhaseState.Error(err, recoverable = true)) }
+                false
+            }
+        )
+        if (!fwOk) return@withContext false
+
+        refreshFromTracker()
+        onProgress("PHASE:group1:ok:Entorno Alpine + Node.js completado")
+        true
     }
 
     /**
-     * Ejecuta el Grupo 2: Frameworks (Node.js + npm + pnpm).
+     * Ejecuta el Grupo 2: Plataformas opcionales.
+     * Instala solo las plataformas seleccionadas.
      */
     suspend fun runGroup2(
+        selectedPlatformIds: Set<String> = setOf("openclaw"),
         onProgress: (String) -> Unit,
         onError: (String) -> Unit
     ): Boolean = withContext(Dispatchers.IO) {
@@ -165,45 +176,11 @@ class InstallationOrchestrator(
             group2Progress = group2Progress.withPhase(phaseKey, state)
         }
 
-        val ok = group2Installer.install(
-            onProgress = { line ->
-                onProgress(line)
-                updateProgressFromLine(line, InstallGroup.GROUP2, phaseUpdater)
-            },
-            onError = { err ->
-                onError(err)
-                group2Progress.phases.entries.lastOrNull { (_, s) -> s.isRunning }
-                    ?.let { (key, _) -> phaseUpdater(key, PhaseState.Error(err, recoverable = true)) }
-                false
-            }
-        )
-
-        if (ok) {
-            refreshFromTracker()
-            onProgress("PHASE:group2:ok:Frameworks completados")
-        }
-        ok
-    }
-
-    /**
-     * Ejecuta el Grupo 3: Plataformas opcionales.
-     * Instala solo las plataformas seleccionadas.
-     */
-    suspend fun runGroup3(
-        selectedPlatformIds: Set<String> = setOf("openclaw"),
-        onProgress: (String) -> Unit,
-        onError: (String) -> Unit
-    ): Boolean = withContext(Dispatchers.IO) {
-        group3Progress = GroupProgress.initial(InstallGroup.GROUP3)
-        val phaseUpdater = { phaseKey: String, state: PhaseState ->
-            group3Progress = group3Progress.withPhase(phaseKey, state)
-        }
-
         val platforms = selectedPlatformIds.mapNotNull { PlatformRegistry.getById(it) }
         if (platforms.isEmpty()) {
-            onProgress("PHASE:group3:skip:No hay plataformas seleccionadas")
-            group3Progress = group3Progress.withPhases(
-                InstallGroup.GROUP3.phaseKeys.associateWith { PhaseState.Skipped("Sin selección") }
+            onProgress("PHASE:group2:skip:No hay plataformas seleccionadas")
+            group2Progress = group2Progress.withPhases(
+                InstallGroup.GROUP2.phaseKeys.associateWith { PhaseState.Skipped("Sin selección") }
             )
             return@withContext true
         }
@@ -227,7 +204,7 @@ class InstallationOrchestrator(
                 onProgress("PHASE:platform:ok:${plugin.name} instalado")
                 phaseUpdater("openclaw", PhaseState.Done("${plugin.name} instalado"))
             } else {
-                // Grupo 3 es opcional: la falla NO aborta el flujo, solo se reporta.
+                // Grupo 2 es opcional: la falla NO aborta el flujo, solo se reporta.
                 onError("${plugin.name}: instalación falló (continuando — grupo opcional)")
                 phaseUpdater("openclaw", PhaseState.Error("${plugin.name} falló", recoverable = true))
                 installOk = false
@@ -244,18 +221,16 @@ class InstallationOrchestrator(
             phaseUpdater("verify", PhaseState.Done("Verificación OK"))
             onProgress("PHASE:verify:ok:Todo verificado")
         } else {
-            // No es error fatal: marcamos como skipped/warning para no bloquear el wizard.
             phaseUpdater("verify", PhaseState.Skipped("Verificación no concluyente"))
             onProgress("PHASE:verify:skip:Verificación no concluyente — puedes continuar")
         }
 
         refreshFromTracker()
         if (installOk) {
-            onProgress("PHASE:group3:ok:Plataformas instaladas")
+            onProgress("PHASE:group2:ok:Plataformas instaladas")
         } else {
-            onProgress("PHASE:group3:skip:Grupo 3 con fallos parciales — continuar es seguro")
+            onProgress("PHASE:group2:skip:Grupo 2 con fallos parciales — continuar es seguro")
         }
-        // Siempre true: el grupo es opcional. El que decide la consecuencia es la UI.
         true
     }
 
@@ -266,7 +241,7 @@ class InstallationOrchestrator(
         group: InstallGroup,
         phaseUpdater: (String, PhaseState) -> Unit
     ) {
-        val regex = Regex("^PHASE:([^:]+):([a-z]+)(?::(.*))?$")
+        val regex = Regex("^PHASE:([^:]+):([a-z]+)(?::(.*))?\$")
         val match = regex.find(line) ?: return
         val (key, status, message) = match.destructured
 
