@@ -21,7 +21,7 @@
 ```powershell
 git clone <repo>
 cd openclaw-android
-npm --prefix android/www ci
+npm --prefix www ci
 ```
 
 ---
@@ -41,9 +41,9 @@ npm --prefix android/www ci
 ## 🧪 Antes de enviar un PR
 
 - [ ] Los tests pasan localmente
-- [ ] El código sigue las reglas de `REGLAS_CRITICAS.md`
-- [ ] Los cambios en bridge tienen docs actualizados en `BRIDGE.md`
-- [ ] Los cambios en instalación actualizan `INSTALACION.md` y `troubleshooting.md`
+- [ ] El código sigue las reglas de `docs/referencia/reglas-criticas.md`
+- [ ] Los cambios en bridge tienen docs actualizados en `docs/puente.md`
+- [ ] Los cambios en instalación actualizan `docs/instalacion.md` y `docs/troubleshooting.md`
 - [ ] No se modificaron assets generados (`assets/www/`) manualmente
 
 ```powershell
@@ -64,19 +64,19 @@ Al cambiar componentes documentados, actualiza el documento correspondiente:
 
 | Si cambias... | Actualiza... |
 |:--------------|:-------------|
-| Bridge/métodos | `BRIDGE.md` |
-| Instalación/scripts | `INSTALACION.md` |
-| Gateway/proot | `GATEWAY.md` |
-| Terminal/sesiones | `TERMINAL.md` |
-| Frontend/componentes | `REACT_FRONTEND.md` |
-| Reglas de desarrollo | `REGLAS_CRITICAS.md` |
+| Bridge/métodos | `docs/puente.md` |
+| Instalación/scripts | `docs/instalacion.md` |
+| Gateway/proot | `docs/gateway.md` |
+| Terminal/sesiones | `docs/terminal.md` |
+| Frontend/componentes | `docs/frontend.md` |
+| Reglas de desarrollo | `docs/referencia/reglas-criticas.md` |
 
 ---
 
 ## 📐 Estilo de código
 
 - **Kotlin**: Sigue el estilo estándar de Kotlin + `@JavascriptInterface` para bridge
-- **React/TS**: ESLint + Prettier configurados en `android/www`
+- **React/TS**: ESLint + Prettier configurados en `www`
 - **Scripts shell**: Idempotentes, reportan `PHASE:<key>:<status>:<message>`
 
 ---

@@ -40,7 +40,7 @@ Si `verify_alignment.ps1` reporta archivos desalineados:
 zipalign -p 16384 entrada salida
 ```
 
-2. **O recompilar** desde fuente con `-Wl,-z,max-page-size=16384`
+1. **O recompilar** desde fuente con `-Wl,-z,max-page-size=16384`
 
 ---
 

@@ -45,20 +45,18 @@
 ## 🔧 Build local
 
 ```powershell
-cd android
 npm --prefix www ci
 .\gradlew.bat :app:buildWebUI
 .\gradlew.bat :app:assembleDebug
 ```
 
-> 💡 `:app:buildWebUI` construye `android/www` y copia `dist/` a `assets/www`.
+> 💡 `:app:buildWebUI` construye `www` y copia `dist/` a `app/src/main/assets/www`.
 
 ---
 
 ## ✅ Verificación
 
 ```powershell
-cd android
 .\gradlew.bat :app:testDebugUnitTest
 npm --prefix www test -- --run
 ```

@@ -13,5 +13,5 @@ config:
 
 ignores:
   - "build/**"
-  - "android/www/dist/**"
-  - "android/www/node_modules/**"
+  - "www/dist/**"
+  - "www/node_modules/**"

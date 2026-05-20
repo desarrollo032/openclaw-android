@@ -35,7 +35,7 @@ path_filters:
   - "!**/build/**"
   - "!**/node_modules/**"
   - "!**/.gradle/**"
-  - "!**/android/www/dist/**"
+  - "!**/www/dist/**"
   - "!**/*.apk"
 
 # Review instructions specific to this project
