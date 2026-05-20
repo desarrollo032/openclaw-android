@@ -1,5 +1,22 @@
+# ──────────────────────────────────────────────
+# Dependabot — actualizaciones automáticas de dependencias
+# ──────────────────────────────────────────────
+# Qué hace: Cada lunes escanea los ecosistemas configurados y abre Pull Requests
+# con las versiones más recientes (minor/patch) agrupadas por categoría.
+#
+# Qué NO hace:
+#   ❌ No revisa compatibilidad real — solo detecta versiones nuevas
+#   ❌ No ejecuta tests — eso lo hacen los workflows de CI
+#   ❌ No analiza breaking changes — solo abre el PR para que lo revises
+#
+# Las actualizaciones MAJOR (breaking changes) quedan FUERA de los grupos
+# y generan PRs individuales para que las revises con atención.
+# ──────────────────────────────────────────────
+
 version: 2
 updates:
+
+  # ── GRADLE (Android/Kotlin) ──────────────────
   - package-ecosystem: "gradle"
     directory: "/"
     schedule:
@@ -9,7 +26,54 @@ updates:
     rebase-strategy: "auto"
     labels:
       - "dependencies"
+    assignees:
+      - "desarrollo032"
+      - "Adan0423"
+      - "atrinidad1"
+    groups:
+      # AndroidX + Material — solo minor/patch, evita cambios en APIs core
+      androidx-core:
+        patterns:
+          - "androidx.core*"
+          - "androidx.appcompat*"
+          - "androidx.lifecycle*"
+          - "androidx.webkit*"
+          - "com.google.android.material*"
+        update-types:
+          - "minor"
+          - "patch"
+      # Kotlin + Corrutinas — solo minor/patch
+      kotlin:
+        patterns:
+          - "org.jetbrains.kotlin*"
+          - "org.jetbrains.kotlinx*"
+        update-types:
+          - "minor"
+          - "patch"
+      # Testing (JUnit, MockK, Kotest, Robolectric, Espresso) — no afectan producción
+      testing:
+        patterns:
+          - "junit*"
+          - "io.mockk*"
+          - "io.kotest*"
+          - "org.robolectric*"
+          - "org.junit*"
+          - "androidx.test*"
+          - "com.google.dagger*"
+        update-types:
+          - "minor"
+          - "patch"
+      # Compresión (Apache Commons, XZ) — no deberían romper nada
+      apache-compress:
+        patterns:
+          - "org.apache.commons*"
+          - "commons-codec*"
+          - "org.tukaani*"
+        update-types:
+          - "minor"
+          - "patch"
 
+  # ── GITHUB ACTIONS (CI/CD) ──────────────────
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
@@ -19,7 +83,20 @@ updates:
     rebase-strategy: "auto"
     labels:
       - "ci"
+    assignees:
+      - "desarrollo032"
+      - "Adan0423"
+      - "atrinidad1"
+    groups:
+      # Todas las Actions en un solo PR — versiones minor/patch seguras
+      actions-all:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
+  # ── NPM (Frontend React/Vite) ────────────────
   - package-ecosystem: "npm"
     directory: "/www"
     schedule:
@@ -29,3 +106,60 @@ updates:
     rebase-strategy: "auto"
     labels:
       - "dependencies"
+    assignees:
+      - "desarrollo032"
+      - "Adan0423"
+      - "atrinidad1"
+    groups:
+      # React + tipos + lucide — solo minor/patch para evitar cambios en la UI
+      react:
+        patterns:
+          - "react"
+          - "react-dom"
+          - "@types/react*"
+          - "lucide-react*"
+        update-types:
+          - "minor"
+          - "patch"
+      # Vite + Tailwind — toolchain de build, no afecta runtime
+      build-tools:
+        patterns:
+          - "vite"
+          - "@vitejs/*"
+          - "tailwindcss"
+          - "@tailwindcss/*"
+        update-types:
+          - "minor"
+          - "patch"
+      # Testing frontend (Vitest, Testing Library, Playwright, MSW, jsdom)
+      testing:
+        patterns:
+          - "@testing-library/*"
+          - "vitest"
+          - "@vitest/*"
+          - "jsdom"
+          - "msw"
+          - "@playwright/*"
+        update-types:
+          - "minor"
+          - "patch"
+      # ESLint + TypeScript ESLint — solo herramienta de desarrollo
+      linting:
+        patterns:
+          - "eslint"
+          - "@eslint/*"
+          - "typescript-eslint"
+          - "@typescript-eslint/*"
+          - "eslint-plugin-*"
+          - "globals"
+        update-types:
+          - "minor"
+          - "patch"
+      # TypeScript + tipos — solo minor/patch
+      typescript:
+        patterns:
+          - "typescript"
+          - "@types/node*"
+        update-types:
+          - "minor"
+          - "patch"
