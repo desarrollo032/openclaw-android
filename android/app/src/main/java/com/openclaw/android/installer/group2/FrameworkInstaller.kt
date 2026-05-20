@@ -33,7 +33,8 @@ class FrameworkInstaller(
         onError: (String) -> Boolean
     ): Boolean {
         return try {
-            val script = FrameworkInstallScript.generate()
+            val template = proot.context.assets.open("install/framework-install.sh").bufferedReader().readText()
+            val script = FrameworkInstallScript.generate(template = template)
             var lastError = "Error sin diagnóstico"
 
             val code = proot.runInProot(

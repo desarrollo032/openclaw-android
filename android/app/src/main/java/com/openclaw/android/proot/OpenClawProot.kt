@@ -6,6 +6,8 @@ import android.util.Log as AndroidLog
 import com.openclaw.android.OpenClawLogger
 import com.openclaw.android.deleteRecursivelySafe
 import java.io.File
+import java.net.URL
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
@@ -39,7 +41,7 @@ import java.util.concurrent.TimeUnit
  *   nativeLibraryDir/libproot_loader.so ← loader desacoplado (~5.5 KB)
  */
 class OpenClawProot(
-    private val context: Context,
+    val context: Context,
     private val dnsProvider: (() -> List<String>)? = null
 ) {
 
@@ -126,7 +128,9 @@ class OpenClawProot(
         if (!runSanityCheck(onProgress, onError)) return false
 
         // Generar y ejecutar script
+        val template = context.assets.open("install/full-install.sh").bufferedReader().readText()
         val script = InstallScript.generate(
+            template = template,
             openclawChannel = channel,
             dnsServers = getSystemDnsServers()
         )
@@ -450,6 +454,51 @@ class OpenClawProot(
         tmpDir.setWritable(true, false)
         tmpDir.setReadable(true, false)
         tmpDir.setExecutable(true, false)
+
+        // Pre-descargar APKINDEX desde Android host (HTTPS funciona aqui)
+        // para que apk update dentro de PRoot no necesite hacer HTTPS
+        downloadApkIndexFromHost(cacheApk, apkVersionBranch)
+    }
+
+    /**
+     * Descarga los APKINDEX.tar.gz desde el HOST Android usando Java URLConnection.
+     * HTTPS funciona correctamente desde el host, a diferencia de dentro de PRoot.
+     * Los archivos se colocan en /var/cache/apk/ con el nombre hasheado que apk espera
+     * (APKINDEX.<sha1_repo_url>.tar.gz).
+     */
+    private fun downloadApkIndexFromHost(cacheDir: File, apkBranch: String) {
+        val arch = "aarch64"
+        val repos = listOf(
+            "https://dl-cdn.alpinelinux.org/alpine/$apkBranch/main" to "main",
+            "https://dl-cdn.alpinelinux.org/alpine/$apkBranch/community" to "community"
+        )
+
+        for ((repoUrl, label) in repos) {
+            val indexUrl = "$repoUrl/$arch/APKINDEX.tar.gz"
+            val sha1 = repoUrl.sha1Hex()
+            val targetFile = File(cacheDir, "APKINDEX.$sha1.tar.gz")
+
+            if (targetFile.exists()) {
+                AndroidLog.i(TAG, "APKINDEX $label ya en cache: ${targetFile.name}")
+                continue
+            }
+
+            try {
+                AndroidLog.i(TAG, "Descargando APKINDEX $label desde host: $indexUrl")
+                val connection = URL(indexUrl).openConnection()
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 30_000
+                connection.setRequestProperty("User-Agent", "OpenClaw/1.0")
+                connection.getInputStream().use { input ->
+                    targetFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                AndroidLog.i(TAG, "APKINDEX $label descargado (${targetFile.length()} bytes)")
+            } catch (e: Exception) {
+                AndroidLog.w(TAG, "No se pudo descargar APKINDEX $label desde host: ${e.message}")
+            }
+        }
     }
 
     private suspend fun runSanityCheck(
@@ -480,6 +529,9 @@ class OpenClawProot(
         OpenClawLogger.init(context)
         OpenClawLogger.log(TAG, msg)
     }
+
+    private fun String.sha1Hex(): String =
+        MessageDigest.getInstance("SHA-1").digest(toByteArray()).joinToString("") { "%02x".format(it) }
 
     private fun normalizeDnsServers(dnsServers: List<String>): List<String> =
         dnsServers

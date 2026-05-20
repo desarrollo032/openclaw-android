@@ -7,7 +7,11 @@ import com.openclaw.android.proot.OpenClawProot
  * OpenClawPlugin — Implementación de [PlatformPlugin] para OpenClaw.
  *
  * Instala el paquete npm "openclaw" (o "openclaw@beta") dentro del rootfs
- * Alpine usando pnpm. Soporta dos canales: "estable" (default) y "beta".
+ * Alpine usando pnpm, directamente desde https://openclaw.ai (npm registry).
+ *
+ * La lógica es inline — no depende de plantillas .sh externas porque la
+ * instalación es simple: `pnpm install -g openclaw` y el propio paquete
+ * de OpenClaw maneja el resto (binarios, wrappers, setup inicial).
  *
  * Se ejecuta DENTRO del proot, asumiendo que Alpine + Node.js + pnpm
  * ya están instalados (Grupos 1 y 2 completados).
@@ -25,7 +29,27 @@ class OpenClawPlugin(
         proot: OpenClawProot,
         onProgress: (String) -> Unit
     ): Boolean {
-        val script = PlatformInstallScript.generate(openclawChannel = channel)
+        val ocPackage = if (channel == "beta") "openclaw@beta" else "openclaw"
+        val channelLabel = if (channel == "beta") "beta" else "estable"
+        val script = """
+set +e
+export PWD=/root/.openclaw-install
+cd /root/.openclaw-install 2>/dev/null || true
+. /etc/profile.d/openclaw-node.sh 2>/dev/null || true
+. /etc/profile.d/openclaw-pnpm.sh 2>/dev/null || true
+echo "PHASE:openclaw:start:Instalando OpenClaw ($channelLabel) desde openclaw.ai"
+pnpm install -g $ocPackage --config.fund=false --config.audit=false || {
+    pnpm store prune >/dev/null 2>&1 || true
+    echo "PHASE:openclaw:step:Reintentando con --prefer-offline"
+    pnpm install -g $ocPackage --config.fund=false --config.audit=false --prefer-offline || {
+        echo "PHASE:openclaw:error:Fallo al instalar OpenClaw desde openclaw.ai"
+        exit 1
+    }
+}
+echo "PHASE:openclaw:ok:OpenClaw $channelLabel instalado"
+openclaw --version 2>/dev/null || echo "not_found"
+""".trimIndent()
+
         var lastError = "Error sin diagnóstico"
 
         val code = proot.runInProot(
@@ -38,7 +62,6 @@ class OpenClawPlugin(
                         val parts = line.removePrefix("PHASE:").split(":", limit = 3)
                         lastError = if (parts.size == 3) "${parts[0].uppercase()}: ${parts[2]}" else line
                     }
-                    line.startsWith("FALLO:") -> lastError = line
                 }
             }
         )
@@ -53,9 +76,7 @@ class OpenClawPlugin(
 
     override suspend fun uninstall(proot: OpenClawProot): Boolean {
         val code = proot.runInProot(
-            command = listOf("/bin/sh", "-c", "pnpm uninstall -g openclaw 2>/dev/null; " +
-                "rm -rf /usr/local/lib/node_modules/openclaw /usr/local/bin/openclaw; " +
-                "echo 'uninstalled'"),
+            command = listOf("/bin/sh", "-c", "pnpm uninstall -g openclaw 2>/dev/null; echo 'uninstalled'"),
             onOutput = { log(it) }
         )
         return code == 0

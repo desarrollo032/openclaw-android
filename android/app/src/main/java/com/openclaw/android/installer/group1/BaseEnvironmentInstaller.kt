@@ -102,8 +102,12 @@ class BaseEnvironmentInstaller(
             onProgress("Verificando proot...")
             if (!runSanityCheck(onProgress, onError)) return false
 
-            // Paso 4: Ejecutar script base dentro de proot
-            val script = BaseInstallScript.generate(dnsServers = proot.getSystemDnsServers())
+            // Paso 4: Cargar plantilla y ejecutar script base dentro de proot
+            val template = proot.context.assets.open("install/base-install.sh").bufferedReader().readText()
+            val script = BaseInstallScript.generate(
+                template = template,
+                dnsServers = proot.getSystemDnsServers()
+            )
             val scriptOk = executeBaseScript(script, onProgress, onError)
             if (!scriptOk) return false
 
