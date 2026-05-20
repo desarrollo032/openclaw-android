@@ -59,12 +59,12 @@ npm --prefix www test -- --run
 
 | Si cambias... | Actualiza... |
 |:--------------|:-------------|
-| Bridge / métodos | `docs/puente.md` |
-| Instalación / scripts | `docs/instalacion.md` |
-| Gateway / PRoot | `docs/gateway.md` |
-| Terminal / sesiones | `docs/terminal.md` |
-| Frontend / componentes | `docs/frontend.md` |
-| Reglas de desarrollo | `docs/referencia/reglas-criticas.md` |
+| Bridge / métodos | `puente.md` |
+| Instalación / scripts | `instalacion.md` |
+| Gateway / PRoot | `gateway.md` |
+| Terminal / sesiones | `terminal.md` |
+| Frontend / componentes | `frontend.md` |
+| Reglas de desarrollo | `referencia/reglas-criticas.md` |
 
 ---
 
@@ -92,4 +92,4 @@ Abre un issue con:
 
 - [📐 Reglas críticas](referencia/reglas-criticas.md)
 - [🔒 Seguridad](seguridad.md)
-- [📜 Código de conducta](CODE_OF_CONDUCT.md)
+- [📜 Código de conducta](../CODE_OF_CONDUCT.md)

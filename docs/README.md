@@ -41,6 +41,10 @@ npm --prefix www ci
 
 | Documento | Descripción |
 |:----------|:------------|
+| [🎯 Uso](uso.md) | Cómo usar la app: gateway, terminal y configuración |
+
+| Documento | Descripción |
+|:----------|:------------|
 | [🧪 Testing](testing.md) | Guía completa de pruebas unitarias |
 | [🔒 Seguridad](seguridad.md) | Políticas y buenas prácticas de seguridad |
 | [🔧 Troubleshooting](troubleshooting.md) | Problemas comunes y sus soluciones |
