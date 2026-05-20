@@ -28,16 +28,16 @@
 ```
 .
 ├── .github/workflows/    CI/CD
-├── docs/                 Documentación general
-├── android/
-│   ├── app/              Módulo Android/Kotlin
-│   ├── docs/             Docs del módulo
-│   ├── gradle/           Wrapper
-│   ├── www/              UI React/Vite
-│   └── gradlew(.bat)
+├── docs/                 Documentación unificada
+├── app/                  Módulo Android/Kotlin
+├── www/                  UI React/Vite
+├── gradle/               Wrapper Gradle
+├── gradlew(.bat)
+├── settings.gradle.kts
 ├── CHANGELOG.md
 ├── CONTRIBUTING.md
-└── SECURITY.md
+├── SECURITY.md
+└── CODE_OF_CONDUCT.md
 ```
 
 ---
@@ -69,14 +69,17 @@ npm --prefix www test -- --run
 
 | Recurso | Descripción |
 |:--------|:------------|
-| [📘 Documentación técnica](docs/DOCUMENTACION_TECNICA.md) | Arquitectura y detalles técnicos |
-| [🧪 Testing](docs/TESTING.md) | Guía de pruebas |
+| [📖 Portal de documentación](docs/README.md) | Índice completo de toda la documentación |
+| [🚀 Guía rápida](docs/guia-rapida.md) | Build, tests y verificación |
+| [🏗️ Arquitectura](docs/arquitectura.md) | Capas, componentes y flujo de datos |
+| [📦 Instalación](docs/instalacion.md) | Alpine, Node.js y plataformas |
+| [🔌 Puente (Bridge)](docs/puente.md) | Comunicación WebView ↔ Kotlin |
+| [🌐 Gateway](docs/gateway.md) | Servicio HTTP embebido |
+| [🖥️ Terminal](docs/terminal.md) | Terminal PTY nativa |
+| [🎨 Frontend](docs/frontend.md) | UI React y componentes |
+| [🧪 Testing](docs/testing.md) | Guía de pruebas unitarias |
+| [🔒 Seguridad](docs/seguridad.md) | Políticas de seguridad |
 | [🔧 Troubleshooting](docs/troubleshooting.md) | Problemas comunes |
-| [🏗️ Arquitectura Android](android/docs/ARQUITECTURA.md) | Diseño del módulo Android |
-| [🔌 Bridge Android-React](android/docs/BRIDGE.md) | Comunicación WebView ↔ Kotlin |
-| [🌐 Gateway](android/docs/GATEWAY.md) | Servicio de gateway |
-| [🖥️ Terminal](android/docs/TERMINAL.md) | Terminal PTY |
-| [🎨 Frontend React](android/docs/REACT_FRONTEND.md) | UI React |
 
 ---
 
