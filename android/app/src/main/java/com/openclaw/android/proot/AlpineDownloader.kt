@@ -137,7 +137,9 @@ class AlpineDownloader(
                 }
                 return true
             } catch (e: javax.net.ssl.SSLException) {
-                log("HTTPS failed: ${e.message}, trying HTTP fallback...")
+                log("HTTPS failed (SSL): ${e.message}, trying HTTP fallback...")
+            } catch (e: java.io.IOException) {
+                log("HTTPS failed (IO): ${e.message}, trying HTTP fallback...")
             }
         }
         return false

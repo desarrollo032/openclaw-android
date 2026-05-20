@@ -30,6 +30,8 @@ export const SKIPPABLE_PHASES = new Set([
 
 /** Fases del grupo único de entorno (Alpine + Node.js + npm + pnpm) */
 export const ENV_PHASES = [
+  'dirs',
+  'alpine',
   'arch',
   'apk_repos',
   'apk_update',

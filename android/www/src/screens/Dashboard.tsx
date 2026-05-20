@@ -151,7 +151,7 @@ export function Dashboard() {
           <p className="text-[12px] sm:text-[13px] text-text-muted mt-0.5">Panel de control</p>
         </div>
         {lastFile && (
-          <span className="badge badge-accent text-[10px] truncate max-w-[120px]">{lastFile}</span>
+          <span className="badge badge-accent text-[10px] truncate max-w-30">{lastFile}</span>
         )}
       </div>
 
@@ -170,7 +170,7 @@ export function Dashboard() {
               </div>
               <div className="flex gap-2 mt-3">
                 <button
-                  onClick={() => { bridge.call('startSetup'); setOcVer('instalando...') }}
+                  onClick={() => navigate('/setup')}
                   className="btn btn-primary text-xs px-3 py-1.5"
                 >
                   <Play size={11} />

@@ -39,7 +39,7 @@ export function InstallErrorBanner({
   return (
     <div className="px-3 py-2.5 rounded-xl bg-red-soft border border-red/10 text-[11px] text-red space-y-2 animate-fade-in">
       <div className="flex items-start gap-2">
-        <AlertCircle size={12} className="mt-[2px] shrink-0" />
+        <AlertCircle size={12} className="mt-0.5 shrink-0" />
         <div className="flex-1 min-w-0">
           <div className="font-semibold">
             {errorPhase

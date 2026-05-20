@@ -1,15 +1,18 @@
 /**
- * Setup — Wizard de instalación en 2 pasos.
+ * Setup — Wizard de instalación en 3 pasos.
  *
  * Paso 0 → EnvironmentInstallCard (autónomo)
- * Paso 1 → InstallCompleteStep
+ * Paso 1 → PlatformSelector (opcional)
+ * Paso 2 → InstallCompleteStep
  */
 
 import { useState, useCallback } from 'react';
 import { bridge } from '../lib/bridge';
-import { Shield, Check } from 'lucide-react';
+import { Shield, Puzzle, Check } from 'lucide-react';
 import { EnvironmentInstallCard } from '../components/EnvironmentInstallCard';
+import { PlatformSelector } from '../components/PlatformSelector';
 import { InstallCompleteStep } from '../components/InstallCompleteStep';
+import { usePlatforms } from '../installer/usePlatforms';
 
 interface Props {
   onComplete: () => void;
@@ -17,10 +20,19 @@ interface Props {
 
 const STEPS = [
   { key: 'install', label: 'Instalación', icon: Shield },
+  { key: 'platforms', label: 'Plataformas', icon: Puzzle },
   { key: 'done', label: 'Listo', icon: Check },
 ];
 
 export function Setup({ onComplete }: Props) {
+  const {
+    platforms,
+    installing,
+    error,
+    install,
+    skipAll,
+  } = usePlatforms();
+
   const [stepIdx, setStepIdx] = useState(() => {
     if (!bridge.isAvailable()) return 0;
     const s = bridge.callJson<{ envReady?: boolean; bootstrapInstalled?: boolean }>('getSetupStatus');
@@ -35,9 +47,19 @@ export function Setup({ onComplete }: Props) {
   const handleEnvComplete = useCallback(() => {
     setStepIdx(1);
     nextAnim();
+  }, []);
+
+  const handlePlatformsContinue = useCallback(() => {
+    setStepIdx(2);
+    nextAnim();
     // Auto-redirect after completion animation
     setTimeout(() => onComplete(), 1500);
   }, [onComplete]);
+
+  const handlePlatformsSkip = useCallback(() => {
+    skipAll();
+    handlePlatformsContinue();
+  }, [skipAll, handlePlatformsContinue]);
 
   return (
     <div className="min-h-screen bg-bg flex flex-col items-center justify-center p-4 pb-safe">
@@ -85,18 +107,31 @@ export function Setup({ onComplete }: Props) {
               <h2 className="text-sm font-bold text-text-primary">{current.label}</h2>
               <p className="text-[11px] text-text-muted mt-0.5">
                 {stepIdx === 0 && 'Alpine Linux · Node 24 · npm · pnpm'}
-                {stepIdx === 1 && '¡Entorno listo!'}
+                {stepIdx === 1 && 'Selecciona plataformas para instalar'}
+                {stepIdx === 2 && '¡Entorno listo!'}
               </p>
             </div>
           </div>
 
-          {/* Step 0: Installation */}
+          {/* Step 0: Environment Installation */}
           {stepIdx === 0 && (
             <EnvironmentInstallCard onComplete={handleEnvComplete} />
           )}
 
-          {/* Step 1: Done */}
+          {/* Step 1: Platform Selection */}
           {stepIdx === 1 && (
+            <PlatformSelector
+              platforms={platforms}
+              installing={installing}
+              error={error}
+              onInstall={install}
+              onSkip={handlePlatformsSkip}
+              onContinue={handlePlatformsContinue}
+            />
+          )}
+
+          {/* Step 2: Done */}
+          {stepIdx === 2 && (
             <InstallCompleteStep onComplete={onComplete} autoRedirectMs={1500} />
           )}
         </div>

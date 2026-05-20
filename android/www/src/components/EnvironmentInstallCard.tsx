@@ -113,7 +113,14 @@ export function EnvironmentInstallCard({
     return () => clearInterval(id);
   }, [installing, refreshStatus, refreshCompletedPhases]);
 
-  // ── Native events ──
+  // ── Native events (estabilizados: ref para onComplete, sin hasLogs en deps) ──
+  const onCompleteRef = useRef(onComplete);
+
+  // Sincronizar ref sin causar re-subscripciones en el effect de eventos
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
+
   useEffect(() => {
     if (!bridge.isAvailable()) return;
 
@@ -157,10 +164,10 @@ export function EnvironmentInstallCard({
           return next;
         });
         setInstalling(true);
-        if (!hasLogs) setHasLogs(true);
+        setHasLogs(true);
       } else {
         setInstalling(true);
-        if (!hasLogs) setHasLogs(true);
+        setHasLogs(true);
       }
     };
 
@@ -184,7 +191,7 @@ export function EnvironmentInstallCard({
       setErrorPhase(null);
       refreshStatus();
       refreshCompletedPhases();
-      setTimeout(() => onComplete(), 1200);
+      setTimeout(() => onCompleteRef.current(), 1200);
     };
 
     const r1 = on('onInstallProgress', hProgress);
@@ -198,7 +205,7 @@ export function EnvironmentInstallCard({
       off('onInstallError', r3);
       off('onInstallBypassed', r4);
     };
-  }, [refreshStatus, refreshCompletedPhases, hasLogs, onComplete]);
+  }, [refreshStatus, refreshCompletedPhases]);
 
   // ── Actions ──
   const startInstall = useCallback(() => {
