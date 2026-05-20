@@ -101,4 +101,4 @@
 
 ---
 
-> 🔗 **Ver también:** [REGLAS_CRITICAS.md](REGLAS_CRITICAS.md) | [TESTING.md](../docs/TESTING.md)
+> 🔗 **Ver también:** [REGLAS_CRITICAS.md](REGLAS_CRITICAS.md) | [TESTING.md](../../docs/TESTING.md)

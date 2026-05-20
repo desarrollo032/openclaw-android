@@ -186,14 +186,14 @@ cd android/www && pnpm test
 
 | Documento | Descripción |
 |-----------|-------------|
-| [ARQUITECTURA.md](android/docs/ARQUITECTURA.md) | Diagrama de capas detallado |
-| [BRIDGE.md](android/docs/BRIDGE.md) | API completa del puente nativo |
-| [GATEWAY.md](android/docs/GATEWAY.md) | Gateway HTTP embebido |
-| [INSTALACION.md](android/docs/INSTALACION.md) | Flujo de instalación paso a paso |
-| [REACT_FRONTEND.md](android/docs/REACT_FRONTEND.md) | Frontend React y componentes |
-| [TERMINAL.md](android/docs/TERMINAL.md) | Terminal interactiva PRoot |
-| [TESTING.md](docs/TESTING.md) | Guía de testing completa |
-| [REGLAS_CRITICAS.md](android/docs/REGLAS_CRITICAS.md) | Reglas invariantes del sistema |
+| [ARQUITECTURA.md](../android/docs/ARQUITECTURA.md) | Diagrama de capas detallado |
+| [BRIDGE.md](../android/docs/BRIDGE.md) | API completa del puente nativo |
+| [GATEWAY.md](../android/docs/GATEWAY.md) | Gateway HTTP embebido |
+| [INSTALACION.md](../android/docs/INSTALACION.md) | Flujo de instalación paso a paso |
+| [REACT_FRONTEND.md](../android/docs/REACT_FRONTEND.md) | Frontend React y componentes |
+| [TERMINAL.md](../android/docs/TERMINAL.md) | Terminal interactiva PRoot |
+| [TESTING.md](TESTING.md) | Guía de testing completa |
+| [REGLAS_CRITICAS.md](../android/docs/REGLAS_CRITICAS.md) | Reglas invariantes del sistema |
 
 ---
 
